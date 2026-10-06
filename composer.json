@@ -74,10 +74,10 @@
       "Composer\\Config::disableProcessTimeout",
       "@php artisan dev"
     ],
-    "lint": [
+    "format": [
       "pint --parallel"
     ],
-    "lint:check": [
+    "format:check": [
       "pint --parallel --test"
     ],
     "ci:check": [

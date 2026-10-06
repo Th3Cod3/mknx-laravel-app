@@ -2,8 +2,8 @@ packages:
     - '.'
 
 allowBuilds:
-  core-js-pure: false
-  vue-demi: true
+    core-js-pure: false
+    vue-demi: true
 
 publicHoistPattern:
     - '@inertiajs/core'
