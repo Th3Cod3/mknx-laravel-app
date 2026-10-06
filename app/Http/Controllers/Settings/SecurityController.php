@@ -13,9 +13,7 @@ use Laravel\Fortify\Features;
 
 class SecurityController extends Controller
 {
-    /**
-     * Show the user's security settings page.
-     */
+    /** Show the user's security settings page. */
     public function edit(TwoFactorAuthenticationRequest $request): Response
     {
         $props = [
@@ -56,13 +54,11 @@ class SecurityController extends Controller
         return Inertia::render('settings/Security', $props);
     }
 
-    /**
-     * Update the user's password.
-     */
+    /** Update the user's password. */
     public function update(PasswordUpdateRequest $request): RedirectResponse
     {
-        $request->user()->update([
-            'password' => $request->password,
+        requiredAuthUser()->update([
+            'password' => $request->validated('password'),
         ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);

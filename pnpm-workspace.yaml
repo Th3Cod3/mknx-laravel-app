@@ -2,6 +2,7 @@ packages:
     - '.'
 
 allowBuilds:
+  core-js-pure: false
   vue-demi: true
 
 publicHoistPattern:

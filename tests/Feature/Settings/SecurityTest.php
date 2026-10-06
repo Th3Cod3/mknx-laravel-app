@@ -34,14 +34,15 @@ class SecurityTest extends TestCase
             ->withSession(['auth.password_confirmed_at' => time()])
             /* @end-chisel-password-confirmation */
             ->get(route('security.edit'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('settings/Security')
+            ->assertInertia(
+                fn (Assert $page) => $page
+                    ->component('settings/Security')
                 /* @chisel-passkeys */
-                ->where('canManagePasskeys', true)
-                ->where('passkeys', [])
+                    ->where('canManagePasskeys', true)
+                    ->where('passkeys', [])
                 /* @end-chisel-passkeys */
-                ->where('canManageTwoFactor', true)
-                ->where('twoFactorEnabled', false),
+                    ->where('canManageTwoFactor', true)
+                    ->where('twoFactorEnabled', false),
             );
     }
 
@@ -78,15 +79,16 @@ class SecurityTest extends TestCase
             /* @end-chisel-password-confirmation */
             ->get(route('security.edit'))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('settings/Security')
+            ->assertInertia(
+                fn (Assert $page) => $page
+                    ->component('settings/Security')
                 /* @chisel-passkeys */
-                ->where('canManagePasskeys', false)
-                ->where('passkeys', [])
+                    ->where('canManagePasskeys', false)
+                    ->where('passkeys', [])
                 /* @end-chisel-passkeys */
-                ->where('canManageTwoFactor', false)
-                ->missing('twoFactorEnabled')
-                ->missing('requiresConfirmation'),
+                    ->where('canManageTwoFactor', false)
+                    ->missing('twoFactorEnabled')
+                    ->missing('requiresConfirmation'),
             );
     }
 
