@@ -64,3 +64,4 @@ _ide_macros.php
 /boost.json
 /opencode.json
 /opencode.jsonc
+/.env.prod

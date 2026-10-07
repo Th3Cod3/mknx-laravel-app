@@ -4,7 +4,7 @@ import { VBtn } from 'vuetify/components';
 
 import AppearanceMenu from '@/components/AppearanceMenu.vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
-import { dashboard, home, login, register } from '@/routes';
+import { dashboard, home, login, membership, register, schedule } from '@/routes';
 </script>
 
 <template>
@@ -20,11 +20,9 @@ import { dashboard, home, login, register } from '@/routes';
         <VSpacer />
 
         <nav aria-label="Primary" class="hidden items-center gap-1 text-sm md:flex">
-          <VBtn href="https://mknx-jiujitsu.nl/schedule/" variant="text" color="primary" rounded="lg">Schedule</VBtn>
+          <Link :as="VBtn" :href="schedule()" variant="text" color="primary" rounded="lg">Schedule</Link>
 
-          <VBtn href="https://mknx-jiujitsu.nl/membership/" variant="text" color="primary" rounded="lg">
-            Membership
-          </VBtn>
+          <Link :as="VBtn" :href="membership()" variant="text" color="primary" rounded="lg"> Membership </Link>
 
           <Link v-if="$page.props.auth.user" :as="VBtn" :href="dashboard()" variant="text" rounded="lg" color="primary">
             Dashboard
@@ -51,9 +49,9 @@ import { dashboard, home, login, register } from '@/routes';
           </template>
 
           <VList nav aria-label="Mobile navigation" class="min-w-52">
-            <VBtn href="https://mknx-jiujitsu.nl/schedule/" variant="text" color="primary" block> Schedule </VBtn>
+            <Link :as="VBtn" :href="schedule()" variant="text" color="primary" block> Schedule </Link>
 
-            <VBtn href="https://mknx-jiujitsu.nl/membership/" variant="text" color="primary" block> Membership </VBtn>
+            <Link :as="VBtn" :href="membership()" variant="text" color="primary" block> Membership </Link>
 
             <VDivider class="my-2" />
 

@@ -1,12 +1,9 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
+import { VBtn } from 'vuetify/components';
 
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
-
-// TODO: Those links have to be generated from the routes, but for now we can hardcode them.
-const trialClassUrl = 'https://mknx-jiujitsu.nl/trial-class/';
-const scheduleUrl = 'https://mknx-jiujitsu.nl/schedule/';
-const membershipUrl = 'https://mknx-jiujitsu.nl/membership/';
+import { membership, schedule, trialClass } from '@/routes';
 </script>
 
 <template>
@@ -55,8 +52,9 @@ const membershipUrl = 'https://mknx-jiujitsu.nl/membership/';
             </p>
 
             <div class="mt-8 flex flex-col gap-3 sm:mt-10 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
-              <VBtn
-                :href="trialClassUrl"
+              <Link
+                :as="VBtn"
+                :href="trialClass()"
                 color="primary"
                 variant="flat"
                 size="large"
@@ -64,10 +62,10 @@ const membershipUrl = 'https://mknx-jiujitsu.nl/membership/';
                 class="w-full text-primary-foreground sm:w-auto"
               >
                 Book a trial class
-              </VBtn>
-              <VBtn :href="scheduleUrl" variant="outlined" size="large" class="w-full text-inherit sm:w-auto">
+              </Link>
+              <Link :as="VBtn" :href="schedule()" variant="outlined" size="large" class="w-full text-inherit sm:w-auto">
                 View the schedule
-              </VBtn>
+              </Link>
             </div>
 
             <p
@@ -106,8 +104,9 @@ const membershipUrl = 'https://mknx-jiujitsu.nl/membership/';
           Curious about Jiu-Jitsu? Join us in The Hague city centre and experience it for yourself.
         </p>
         <div class="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center sm:gap-4">
-          <VBtn
-            :href="trialClassUrl"
+          <Link
+            :as="VBtn"
+            :href="trialClass()"
             color="primary"
             variant="flat"
             size="large"
@@ -115,10 +114,10 @@ const membershipUrl = 'https://mknx-jiujitsu.nl/membership/';
             class="w-full text-primary-foreground sm:w-auto"
           >
             Try a class
-          </VBtn>
-          <VBtn :href="membershipUrl" variant="outlined" size="large" class="w-full text-inherit sm:w-auto">
+          </Link>
+          <Link :as="VBtn" :href="membership()" variant="outlined" size="large" class="w-full text-inherit sm:w-auto">
             Explore memberships
-          </VBtn>
+          </Link>
         </div>
       </VContainer>
     </section>
