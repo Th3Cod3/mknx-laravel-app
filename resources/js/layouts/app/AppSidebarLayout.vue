@@ -1,27 +1,103 @@
 <script setup lang="ts">
-import AppContent from '@/components/AppContent.vue';
-import AppShell from '@/components/AppShell.vue';
-import AppSidebar from '@/components/AppSidebar.vue';
-import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
-import { Toaster } from '@/components/ui/sonner';
+import { Link, usePage } from '@inertiajs/vue3';
+import { ref, watch } from 'vue';
+import { useDisplay } from 'vuetify';
+
+import AppearanceMenu from '@/components/AppearanceMenu.vue';
+import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AppSidebarAccountMenu from '@/components/AppSidebarAccountMenu.vue';
+import AppSidebarNavigation from '@/components/AppSidebarNavigation.vue';
+import Toaster from '@/components/Toaster.vue';
+import { home } from '@/routes';
 import type { BreadcrumbItem } from '@/types';
 
-type Props = {
-    breadcrumbs?: BreadcrumbItem[];
-};
-
-withDefaults(defineProps<Props>(), {
-    breadcrumbs: () => [],
+withDefaults(defineProps<{ breadcrumbs?: BreadcrumbItem[] }>(), {
+  breadcrumbs: () => [],
 });
+
+const page = usePage();
+const { mobile } = useDisplay();
+const desktopOpen = ref(page.props.sidebarOpen);
+const drawer = ref(false);
+
+watch(
+  mobile,
+  (isMobile) => {
+    drawer.value = isMobile ? false : desktopOpen.value;
+  },
+  { immediate: true }
+);
+
+function toggleDrawer() {
+  drawer.value = !drawer.value;
+
+  if (!mobile.value) {
+    desktopOpen.value = drawer.value;
+    document.cookie = `sidebar_state=${drawer.value};path=/;max-age=604800;SameSite=Lax`;
+  }
+}
+
+function closeMobileDrawer() {
+  if (mobile.value) drawer.value = false;
+}
+
+watch(() => page.url, closeMobileDrawer);
 </script>
 
 <template>
-    <AppShell variant="sidebar">
-        <AppSidebar />
-        <AppContent variant="sidebar" class="min-w-0 overflow-x-clip">
-            <AppSidebarHeader :breadcrumbs="breadcrumbs" />
-            <slot />
-        </AppContent>
-        <Toaster />
-    </AppShell>
+  <VApp>
+    <VNavigationDrawer
+      v-model="drawer"
+      :temporary="mobile"
+      :disable-resize-watcher="true"
+      width="256"
+      color="surface"
+      border
+    >
+      <template #prepend>
+        <Link
+          :href="home()"
+          class="flex items-center gap-3 px-4 py-5 text-foreground no-underline"
+          aria-label="MKNX Jiu-Jitsu home"
+        >
+          <AppLogoIcon class="size-10" />
+          <span class="font-semibold">MKNX Jiu-Jitsu</span>
+        </Link>
+      </template>
+
+      <AppSidebarNavigation />
+
+      <template #append>
+        <VDivider />
+        <AppSidebarAccountMenu />
+      </template>
+    </VNavigationDrawer>
+
+    <VAppBar flat border color="surface">
+      <VBtn icon="mdi-menu" variant="text" aria-label="Toggle navigation" @click="toggleDrawer" />
+      <VBreadcrumbs v-if="breadcrumbs.length" :items="breadcrumbs.map(({ title }) => title)" class="min-w-0 px-2">
+        <template #item="{ item, index }">
+          <li class="v-breadcrumbs-item min-w-0">
+            <Link
+              v-if="index < breadcrumbs.length - 1"
+              :href="breadcrumbs[index]!.href"
+              class="text-foreground no-underline"
+            >
+              {{ item.title }}
+            </Link>
+            <span v-else class="truncate" aria-current="page">{{ item.title }}</span>
+          </li>
+        </template>
+      </VBreadcrumbs>
+      <span v-else class="font-semibold">Dashboard</span>
+
+      <VSpacer />
+      <AppearanceMenu />
+    </VAppBar>
+
+    <VMain class="min-w-0 overflow-x-clip">
+      <slot />
+    </VMain>
+    <Toaster />
+  </VApp>
 </template>

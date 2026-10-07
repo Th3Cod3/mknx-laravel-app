@@ -1,8 +1,6 @@
 @import 'tailwindcss/theme' layer(tailwind-theme);
 @import 'tailwindcss/utilities' layer(tailwind-utilities);
 
-@import 'tw-animate-css';
-
 /* Vuetify generates color classes at runtime from component color props. */
 @source inline('{bg,text}-{background,surface,surface-variant,primary,success,warning,error,info}');
 
@@ -13,10 +11,18 @@
   --color-surface-variant: rgb(var(--v-theme-surface-variant));
   --color-primary: rgb(var(--v-theme-primary));
   --color-primary-foreground: rgb(var(--v-theme-on-primary));
+  --color-muted: rgb(var(--v-theme-surface-variant));
+  --color-muted-foreground: rgb(var(--v-theme-on-surface-variant));
   --color-success: rgb(var(--v-theme-success));
   --color-warning: rgb(var(--v-theme-warning));
   --color-error: rgb(var(--v-theme-error));
   --color-info: rgb(var(--v-theme-info));
+
+  /* Colors taken from the MKNX logo, for brand accents across themes. */
+  --color-brand-ink: #302216;
+  --color-brand-burgundy: #923541;
+  --color-brand-cream: #f6efce;
+  --color-brand-sand: #e8dbc4;
 }
 
 @custom-variant light (&:where(.v-theme--light, .v-theme--light *));
@@ -34,9 +40,15 @@
 /*
   note: adopt and extend values from TailwindCSS
 */
-@utility rounded-pill   { border-radius: 9999px }
-@utility rounded-circle { border-radius: 50%    }
-@utility rounded-shaped { border-radius: 24px 0 }
+@utility rounded-pill {
+  border-radius: 9999px;
+}
+@utility rounded-circle {
+  border-radius: 50%;
+}
+@utility rounded-shaped {
+  border-radius: 24px 0;
+}
 
 @source inline('rounded');
 @source inline('rounded-{none,sm,md,lg,xl,2xl,3xl,full,pill,circle,shaped}');
@@ -44,11 +56,23 @@
 /*
   note: adopt elevation shadows from TailwindCSS
 */
-@utility elevation-0 { box-shadow: none }
-@utility elevation-1 { box-shadow: var(--shadow-xs) }
-@utility elevation-2 { box-shadow: var(--shadow-sm) }
-@utility elevation-3 { box-shadow: var(--shadow-md) }
-@utility elevation-4 { box-shadow: var(--shadow-xl) }
-@utility elevation-5 { box-shadow: var(--shadow-2xl) }
+@utility elevation-0 {
+  box-shadow: none;
+}
+@utility elevation-1 {
+  box-shadow: var(--shadow-xs);
+}
+@utility elevation-2 {
+  box-shadow: var(--shadow-sm);
+}
+@utility elevation-3 {
+  box-shadow: var(--shadow-md);
+}
+@utility elevation-4 {
+  box-shadow: var(--shadow-xl);
+}
+@utility elevation-5 {
+  box-shadow: var(--shadow-2xl);
+}
 
 @source inline('elevation-{0,1,2,3,4,5}');

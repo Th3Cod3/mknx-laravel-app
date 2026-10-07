@@ -26,11 +26,7 @@ export default defineConfig(({ mode }) => {
     plugins: lazyPlugins(() => [
       tailwindcss(),
       laravel({
-        input: [
-          'resources/css/layers.css',
-          'resources/css/app.css',
-          'resources/js/app.ts',
-        ],
+        input: ['resources/css/layers.css', 'resources/css/app.css', 'resources/js/app.ts'],
         refresh: true,
         fonts: [
           bunny('Instrument Sans', {
@@ -105,7 +101,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     fmt: {
-      printWidth: 80,
+      printWidth: 120,
       tabWidth: 2,
       trailingComma: 'es5',
       singleQuote: true,
@@ -123,7 +119,6 @@ export default defineConfig(({ mode }) => {
         'resources/views/mail/*',
       ],
       sortTailwindcss: {
-        functions: ['clsx', 'cn', 'cva'],
         stylesheet: 'resources/css/app.css',
       },
     },

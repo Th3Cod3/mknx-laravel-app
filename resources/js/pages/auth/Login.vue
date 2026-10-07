@@ -27,13 +27,7 @@ const showPassword = ref(false);
 <template>
   <Head title="Log in" />
 
-  <VAlert
-    v-if="status"
-    type="success"
-    variant="tonal"
-    role="status"
-    class="mb-4"
-  >
+  <VAlert v-if="status" type="success" variant="tonal" role="status" class="mb-4">
     {{ status }}
   </VAlert>
 
@@ -89,14 +83,7 @@ const showPassword = ref(false);
       </template>
     </VTextField>
 
-    <VCheckbox
-      id="remember"
-      name="remember"
-      label="Remember me"
-      true-value="1"
-      hide-details
-      :tabindex="3"
-    />
+    <VCheckbox id="remember" name="remember" label="Remember me" true-value="1" hide-details :tabindex="3" />
 
     <VBtn
       type="submit"

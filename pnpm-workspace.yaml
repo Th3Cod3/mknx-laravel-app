@@ -1,10 +1,10 @@
 packages:
-    - '.'
+  - '.'
 
 allowBuilds:
-    '@parcel/watcher': false
-    core-js-pure: false
-    vue-demi: true
+  '@parcel/watcher': false
+  core-js-pure: false
+  vue-demi: true
 
 publicHoistPattern:
-    - '@inertiajs/core'
+  - '@inertiajs/core'

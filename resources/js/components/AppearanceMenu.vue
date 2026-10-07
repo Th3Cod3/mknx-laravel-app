@@ -12,21 +12,14 @@ const appearanceOptions = [
 ] as const;
 
 const selectedIcon = computed(
-  () =>
-    appearanceOptions.find(({ value }) => value === appearance.value)?.icon ??
-    'mdi-monitor'
+  () => appearanceOptions.find(({ value }) => value === appearance.value)?.icon ?? 'mdi-monitor'
 );
 </script>
 
 <template>
   <VMenu location="bottom end">
     <template #activator="{ props }">
-      <VBtn
-        v-bind="props"
-        variant="flat"
-        icon
-        :aria-label="`Theme: ${appearance}. Choose appearance`"
-      >
+      <VBtn v-bind="props" variant="flat" icon :aria-label="`Theme: ${appearance}. Choose appearance`">
         <VIcon :icon="selectedIcon" />
       </VBtn>
     </template>

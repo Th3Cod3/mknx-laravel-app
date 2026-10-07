@@ -82,7 +82,8 @@ resources/js/
 
 - Use `PascalCase` component names (example: `VehicleTable.vue`).
 - Keep shared API logic in composables/stores.
-- Follow [Vue frontend guidelines](docs/programming/guidelines/vue.md) for page composition, Vuetify-first components, and shared theme tokens.
+- Follow [Vue frontend guidelines](docs/programming/guidelines/vue.md) for page composition, Vuetify-first components,
+  and shared theme tokens.
 
 ---
 
@@ -112,7 +113,8 @@ For trivial/single-file edits, skip deep exploration and apply the smallest safe
 - Run focused verification first (file-level tests/static analysis when possible).
 - Format PHP with Pint using `composer format`.
 - Format JS/Vue with vp using `pnpm check:fix`.
-- Do not run frontend builds by default; only run them when explicitly requested or when a build-specific issue must be verified.
+- Do not run frontend builds by default; only run them when explicitly requested or when a build-specific issue must be
+  verified.
 - Report changed files and verification result.
 - Do not make destructive git changes unless explicitly requested.
 
@@ -148,7 +150,8 @@ If typing does not resolve an error:
 1. Check for real column/name/cast bugs first.
 2. If unresolved, check model property typing/casts/docs.
 3. If still unresolved, stop and ask before broad changes.
-4. Prevent using `@phpstan-ignore-line`, `@phpstan-ignore-next-line` or `@var` to silence errors unless explicitly approved.
+4. Prevent using `@phpstan-ignore-line`, `@phpstan-ignore-next-line` or `@var` to silence errors unless explicitly
+   approved.
 
 ---
 
