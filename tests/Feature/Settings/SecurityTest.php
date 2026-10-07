@@ -33,10 +33,29 @@ class SecurityTest extends TestCase
             ->assertInertia(
                 fn (Assert $page) => $page
                     ->component('settings/Security')
-                    ->where('canManagePasskeys', true)
+                    ->where('features.passkeys', false)
+                    ->where('canManagePasskeys', false)
                     ->where('passkeys', [])
                     ->where('canManageTwoFactor', true)
                     ->where('twoFactorEnabled', false),
+            );
+    }
+
+    public function test_passkeys_can_be_enabled_on_the_security_page()
+    {
+        config(['features.passkeys' => true]);
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->get(route('security.edit'))
+            ->assertInertia(
+                fn (Assert $page) => $page
+                    ->component('settings/Security')
+                    ->where('features.passkeys', true)
+                    ->where('canManagePasskeys', true)
+                    ->where('passkeys', []),
             );
     }
 

@@ -1,50 +1,42 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
+
+import AppearanceMenu from '@/components/AppearanceMenu.vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { home } from '@/routes';
 
 defineProps<{
-    title?: string;
-    description?: string;
+  title?: string;
+  description?: string;
 }>();
 </script>
 
 <template>
-    <div
-        class="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10"
+  <VApp>
+    <VMain
+      class="relative flex items-center justify-center bg-muted p-6 text-foreground md:p-10"
     >
-        <div class="flex w-full max-w-md flex-col gap-6">
-            <Link
-                :href="home()"
-                class="flex items-center gap-2 self-center font-medium"
-            >
-                <div class="flex h-9 w-9 items-center justify-center">
-                    <AppLogoIcon
-                        class="size-9 fill-current text-black dark:text-white"
-                    />
-                </div>
-            </Link>
+      <div class="absolute top-4 right-4 z-10">
+        <AppearanceMenu />
+      </div>
 
-            <div class="flex flex-col gap-6">
-                <Card class="rounded-xl">
-                    <CardHeader class="px-10 pt-8 pb-0 text-center">
-                        <CardTitle class="text-xl">{{ title }}</CardTitle>
-                        <CardDescription>
-                            {{ description }}
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent class="px-10 py-8">
-                        <slot />
-                    </CardContent>
-                </Card>
-            </div>
-        </div>
-    </div>
+      <VContainer class="max-w-md p-0">
+        <Link :href="home()" aria-label="Home" class="mx-auto mb-2 flex w-fit">
+          <AppLogoIcon class="size-32 fill-current" />
+        </Link>
+
+        <VCard rounded="xl">
+          <VCardItem class="px-10 pt-8 pb-0 text-center">
+            <VCardTitle tag="h1">{{ title }}</VCardTitle>
+
+            <VCardSubtitle v-if="description">{{ description }}</VCardSubtitle>
+          </VCardItem>
+
+          <VCardText class="px-10 py-8">
+            <slot />
+          </VCardText>
+        </VCard>
+      </VContainer>
+    </VMain>
+  </VApp>
 </template>

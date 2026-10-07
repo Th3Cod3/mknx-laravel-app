@@ -2,6 +2,7 @@ packages:
     - '.'
 
 allowBuilds:
+    '@parcel/watcher': false
     core-js-pure: false
     vue-demi: true
 

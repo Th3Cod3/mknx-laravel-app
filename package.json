@@ -39,6 +39,7 @@
         "@vitejs/plugin-vue": "^6.0.0",
         "blade-formatter": "^1.44.4",
         "concurrently": "^10.0.3",
+        "sass": "^1.105.1",
         "typescript": "^5.2.2",
         "vite": "^8.0.0",
         "vite-plugin-vuetify": "^2.1.3",

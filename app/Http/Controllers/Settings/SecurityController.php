@@ -16,10 +16,12 @@ class SecurityController extends Controller
     /** Show the user's security settings page. */
     public function edit(TwoFactorAuthenticationRequest $request): Response
     {
+        $canManagePasskeys = config('features.passkeys') && Features::canManagePasskeys();
+
         $props = [
             'canManageTwoFactor' => Features::canManageTwoFactorAuthentication(),
-            'canManagePasskeys' => Features::canManagePasskeys(),
-            'passkeys' => Features::canManagePasskeys()
+            'canManagePasskeys' => $canManagePasskeys,
+            'passkeys' => $canManagePasskeys
                 ? $request->user()
                     ->passkeys()
                     ->select(['id', 'name', 'credential', 'created_at', 'last_used_at'])

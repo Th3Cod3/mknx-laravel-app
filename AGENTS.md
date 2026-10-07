@@ -82,6 +82,7 @@ resources/js/
 
 - Use `PascalCase` component names (example: `VehicleTable.vue`).
 - Keep shared API logic in composables/stores.
+- Follow [Vue frontend guidelines](docs/programming/guidelines/vue.md) for page composition, Vuetify-first components, and shared theme tokens.
 
 ---
 
