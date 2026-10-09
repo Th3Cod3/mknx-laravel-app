@@ -12,6 +12,7 @@ import FocusLayout from '@/layouts/FocusLayout.vue';
 import PublicLayout from '@/layouts/PublicLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
+import { initializeGates, vueGatesPlugin } from '@/lib/gates';
 import { vuetify } from '@/lib/vuetify';
 
 const appName = import.meta.env.VITE_APP_NAME || 'MKNX Jiu-Jitsu';
@@ -30,8 +31,11 @@ void createInertiaApp({
         return AppLayout;
     }
   },
-  withApp: (app) => {
+  withApp: (app, { page, ssr }) => {
     app.use(vuetify);
+    app.use(vueGatesPlugin);
+    initializeGates(app, page.props.auth, ssr);
+
     app.directive('focus', {
       mounted: (el: HTMLElement, shouldFocus) => {
         if (shouldFocus.value !== false) {

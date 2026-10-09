@@ -40,6 +40,8 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $request->user(),
+                'permissions' => $request->user()?->getAllPermissions()->pluck('name')->values()->all() ?? [],
+                'roles' => $request->user()?->getRoleNames()->values()->all() ?? [],
             ],
             'features' => [
                 'passkeys' => (bool) config('features.passkeys'),
