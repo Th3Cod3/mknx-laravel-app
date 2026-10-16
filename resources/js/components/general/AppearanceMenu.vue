@@ -3,13 +3,13 @@ import { computed } from 'vue';
 
 import { useAppearance } from '@/composables/useAppearance';
 
-const { appearance, updateAppearance } = useAppearance();
-
 const appearanceOptions = [
   { value: 'light', label: 'Light', icon: 'mdi-weather-sunny' },
   { value: 'dark', label: 'Dark', icon: 'mdi-weather-night' },
   { value: 'system', label: 'System', icon: 'mdi-monitor' },
 ] as const;
+
+const { appearance, updateAppearance } = useAppearance();
 
 const selectedIcon = computed(
   () => appearanceOptions.find(({ value }) => value === appearance.value)?.icon ?? 'mdi-monitor'

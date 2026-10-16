@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
 import { ref, useTemplateRef } from 'vue';
 
+import { Form } from '@inertiajs/vue3';
+
+import PasswordInput from '@/components/forms/auth/PasswordInput.vue';
+import Heading from '@/components/general/Heading.vue';
+
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
-import Heading from '@/components/Heading.vue';
-import PasswordInput from '@/components/PasswordInput.vue';
 
 const dialog = ref(false);
 const passwordInput = useTemplateRef('passwordInput');
@@ -35,6 +37,7 @@ const passwordInput = useTemplateRef('passwordInput');
               Once your account is deleted, all of its resources and data will also be permanently deleted. Enter your
               password to confirm.
             </p>
+
             <PasswordInput
               id="password"
               ref="passwordInput"
@@ -43,8 +46,10 @@ const passwordInput = useTemplateRef('passwordInput');
               :error-messages="errors.password"
             />
           </VCardText>
+
           <VCardActions>
             <VSpacer />
+
             <VBtn
               type="button"
               variant="text"
@@ -58,6 +63,7 @@ const passwordInput = useTemplateRef('passwordInput');
             >
               Cancel
             </VBtn>
+
             <VBtn type="submit" color="error" :loading="processing" data-test="confirm-delete-user-button">
               Delete account
             </VBtn>

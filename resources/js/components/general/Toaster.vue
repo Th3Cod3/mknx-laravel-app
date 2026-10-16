@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Toaster as Sonner } from 'vue-sonner';
 import type { ToasterProps } from 'vue-sonner';
-
 import 'vue-sonner/style.css';
 
 const props = defineProps<ToasterProps>();
@@ -20,18 +19,23 @@ const props = defineProps<ToasterProps>();
     <template #success-icon>
       <VIcon icon="mdi-check-circle-outline" size="small" color="success" />
     </template>
+
     <template #info-icon>
       <VIcon icon="mdi-information-outline" size="small" color="info" />
     </template>
+
     <template #warning-icon>
       <VIcon icon="mdi-alert-outline" size="small" color="warning" />
     </template>
+
     <template #error-icon>
       <VIcon icon="mdi-close-circle-outline" size="small" color="error" />
     </template>
+
     <template #loading-icon>
       <VProgressCircular indeterminate size="16" width="2" color="primary" />
     </template>
+
     <template #close-icon>
       <VIcon icon="mdi-close" size="small" />
     </template>

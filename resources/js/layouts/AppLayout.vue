@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import AppLayout from '@/layouts/app/AppSidebarLayout.vue';
+
 import type { BreadcrumbItem } from '@/types';
 
-const { breadcrumbs = [] } = defineProps<{
-  breadcrumbs?: BreadcrumbItem[];
-}>();
+withDefaults(
+  defineProps<{
+    breadcrumbs?: BreadcrumbItem[];
+  }>(),
+  {
+    breadcrumbs: () => [],
+  }
+);
 </script>
 
 <template>

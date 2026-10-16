@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import { VBtn } from 'vuetify/components';
 
-import AppearanceMenu from '@/components/AppearanceMenu.vue';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AppLogoIcon from '@/components/branding/AppLogoIcon.vue';
+import AppearanceMenu from '@/components/general/AppearanceMenu.vue';
+
 import { dashboard, home, login, membership, register, schedule } from '@/routes';
+
+const page = usePage();
 </script>
 
 <template>
@@ -24,9 +27,10 @@ import { dashboard, home, login, membership, register, schedule } from '@/routes
 
           <Link :as="VBtn" :href="membership()" variant="text" color="primary" rounded="lg"> Membership </Link>
 
-          <Link v-if="$page.props.auth.user" :as="VBtn" :href="dashboard()" variant="text" rounded="lg" color="primary">
+          <Link v-if="page.props.auth.user" :as="VBtn" :href="dashboard()" variant="text" rounded="lg" color="primary">
             Dashboard
           </Link>
+
           <template v-else>
             <Link :as="VBtn" :href="login()" variant="text" rounded="lg" color="primary">Log in</Link>
 
@@ -56,7 +60,7 @@ import { dashboard, home, login, membership, register, schedule } from '@/routes
             <VDivider class="my-2" />
 
             <Link
-              v-if="$page.props.auth.user"
+              v-if="page.props.auth.user"
               :as="VBtn"
               :href="dashboard()"
               variant="text"
@@ -66,8 +70,10 @@ import { dashboard, home, login, membership, register, schedule } from '@/routes
             >
               Dashboard
             </Link>
+
             <template v-else>
               <Link :as="VBtn" :href="login()" variant="text" rounded="lg" color="primary" block>Log in</Link>
+
               <Link :as="VBtn" :href="register()" variant="text" rounded="lg" color="primary" block>Register</Link>
             </template>
           </VList>

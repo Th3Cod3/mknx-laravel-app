@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
 import { onUnmounted, ref } from 'vue';
 
-import Heading from '@/components/Heading.vue';
-import TwoFactorRecoveryCodes from '@/components/TwoFactorRecoveryCodes.vue';
-import TwoFactorSetupModal from '@/components/TwoFactorSetupModal.vue';
+import { Form } from '@inertiajs/vue3';
+
+import TwoFactorRecoveryCodes from '@/components/auth/TwoFactorRecoveryCodes.vue';
+import Heading from '@/components/general/Heading.vue';
+import TwoFactorSetupModal from '@/components/modals/auth/TwoFactorSetupModal.vue';
+
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
+
 import { disable, enable } from '@/routes/two-factor';
 
 export type Props = {
@@ -44,6 +47,7 @@ onUnmounted(() => clearTwoFactorAuthData());
         <VBtn v-if="hasSetupData" color="primary" prepend-icon="mdi-shield-check" @click="showSetupModal = true">
           Continue setup
         </VBtn>
+
         <Form v-else v-bind="enable.form()" @success="showSetupModal = true" #default="{ processing }">
           <VBtn type="submit" color="primary" :loading="processing"> Enable 2FA </VBtn>
         </Form>

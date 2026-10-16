@@ -1,6 +1,12 @@
 export type User = {
-  id: number;
+  id: string;
   name: string;
+  person: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    name: string;
+  } | null;
   email: string;
   avatar?: string;
   email_verified_at: string | null;

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { Form, Head, Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
+
+import { Form, Head, Link, usePage } from '@inertiajs/vue3';
 import { VBtn } from 'vuetify/components';
 
+import DeleteUser from '@/components/auth/DeleteUser.vue';
+import Heading from '@/components/general/Heading.vue';
+
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
-import DeleteUser from '@/components/DeleteUser.vue';
-import Heading from '@/components/Heading.vue';
 import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 
@@ -21,6 +23,7 @@ const user = computed(() => page.props.auth.user);
 
 <template>
   <Head title="Profile settings" />
+
   <h1 class="sr-only">Profile settings</h1>
 
   <div class="space-y-6">
@@ -28,16 +31,28 @@ const user = computed(() => page.props.auth.user);
 
     <Form v-bind="ProfileController.update.form()" v-slot="{ errors, processing }">
       <VTextField
-        id="name"
-        name="name"
-        label="Name"
-        :model-value="user.name"
-        autocomplete="name"
-        placeholder="Full name"
+        id="first_name"
+        name="first_name"
+        label="First name"
+        :model-value="user.person?.first_name ?? ''"
+        autocomplete="given-name"
+        placeholder="First name"
         variant="outlined"
         required
-        :error-messages="errors.name"
+        :error-messages="errors.first_name"
       />
+
+      <VTextField
+        id="last_name"
+        name="last_name"
+        label="Last name"
+        :model-value="user.person?.last_name ?? ''"
+        autocomplete="family-name"
+        variant="outlined"
+        required
+        :error-messages="errors.last_name"
+      />
+
       <VTextField
         id="email"
         name="email"
@@ -56,6 +71,7 @@ const user = computed(() => page.props.auth.user);
         <Link :as="VBtn" :href="send()" method="post" variant="text" color="primary" size="small">
           Re-send verification email
         </Link>
+
         <VAlert
           v-if="page.props.status === 'verification-link-sent'"
           type="success"
@@ -73,8 +89,8 @@ const user = computed(() => page.props.auth.user);
         class="text-primary-foreground"
         :loading="processing"
         data-test="update-profile-button"
-        >Save</VBtn
-      >
+        text="Save"
+      />
     </Form>
   </div>
 

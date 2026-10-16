@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 
+import PasskeyItem from '@/components/auth/PasskeyItem.vue';
+import PasskeyRegister from '@/components/auth/PasskeyRegister.vue';
+import Heading from '@/components/general/Heading.vue';
+
 import { destroy } from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyRegistrationController';
-import Heading from '@/components/Heading.vue';
-import PasskeyItem from '@/components/PasskeyItem.vue';
-import PasskeyRegister from '@/components/PasskeyRegister.vue';
 import type { Passkey } from '@/types/auth';
 
 export type Props = {
@@ -17,16 +18,16 @@ withDefaults(defineProps<Props>(), {
   passkeys: () => [],
 });
 
-const handleDelete = (id: number, onError: () => void) => {
+function handleDelete(id: number, onError: () => void) {
   router.delete(destroy.url(id), {
     preserveScroll: true,
     onError,
   });
-};
+}
 
-const handleRegisterSuccess = () => {
+function handleRegisterSuccess() {
   router.reload();
-};
+}
 </script>
 
 <template>
@@ -40,7 +41,9 @@ const handleRegisterSuccess = () => {
 
       <VCardText v-else class="text-center">
         <VIcon icon="mdi-key-outline" size="32" color="primary" class="mb-3" />
+
         <p class="font-medium">No passkeys yet</p>
+
         <p class="text-sm text-muted-foreground">Add a passkey to sign in without a password</p>
       </VCardText>
     </VCard>

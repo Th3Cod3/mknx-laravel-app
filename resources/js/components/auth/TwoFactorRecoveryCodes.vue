@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
 import { nextTick, onMounted, ref, useTemplateRef } from 'vue';
 
+import { Form } from '@inertiajs/vue3';
+
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
+
 import { regenerateRecoveryCodes } from '@/routes/two-factor';
 
 const { recoveryCodesList, fetchRecoveryCodes, errors } = useTwoFactorAuth();
@@ -10,7 +12,9 @@ const isRecoveryCodesVisible = ref(false);
 const recoveryCodeSectionRef = useTemplateRef('recoveryCodeSectionRef');
 
 async function toggleRecoveryCodesVisibility() {
-  if (!isRecoveryCodesVisible.value && !recoveryCodesList.value.length) await fetchRecoveryCodes();
+  if (!isRecoveryCodesVisible.value && !recoveryCodesList.value.length) {
+    await fetchRecoveryCodes();
+  }
 
   isRecoveryCodesVisible.value = !isRecoveryCodesVisible.value;
 
@@ -21,17 +25,22 @@ async function toggleRecoveryCodesVisibility() {
 }
 
 onMounted(async () => {
-  if (!recoveryCodesList.value.length) await fetchRecoveryCodes();
+  if (!recoveryCodesList.value.length) {
+    await fetchRecoveryCodes();
+  }
 });
 </script>
 
 <template>
   <VCard variant="outlined">
-    <VCardItem
-      prepend-icon="mdi-lock-outline"
-      title="2FA recovery codes"
-      subtitle="Store these codes in a secure password manager in case you lose your 2FA device."
-    />
+    <VCardItem prepend-icon="mdi-lock-outline">
+      <VCardTitle class="text-wrap">2FA recovery codes</VCardTitle>
+
+      <VCardSubtitle class="text-wrap">
+        Store these codes in a secure password manager in case you lose your 2FA device.
+      </VCardSubtitle>
+    </VCardItem>
+
     <VCardText>
       <div class="flex flex-wrap gap-3">
         <VBtn
@@ -49,9 +58,13 @@ onMounted(async () => {
           @success="fetchRecoveryCodes"
           v-slot="{ processing }"
         >
-          <VBtn type="submit" variant="outlined" prepend-icon="mdi-refresh" :loading="processing"
-            >Regenerate codes</VBtn
-          >
+          <VBtn
+            type="submit"
+            variant="outlined"
+            prepend-icon="mdi-refresh"
+            :loading="processing"
+            text="Regenerate codes"
+          />
         </Form>
       </div>
 
@@ -59,11 +72,14 @@ onMounted(async () => {
         <VAlert v-if="errors?.length" type="error" variant="tonal" class="mb-3">
           <p v-for="(error, index) in errors" :key="index">{{ error }}</p>
         </VAlert>
+
         <template v-else>
           <VProgressLinear v-if="!recoveryCodesList.length" indeterminate color="primary" />
+
           <div v-else class="grid gap-1 rounded-lg bg-muted p-4 font-mono text-sm">
             <div v-for="(code, index) in recoveryCodesList" :key="index">{{ code }}</div>
           </div>
+
           <p class="mt-3 text-xs text-muted-foreground">
             Each recovery code can be used once. Regenerate codes when you need more.
           </p>

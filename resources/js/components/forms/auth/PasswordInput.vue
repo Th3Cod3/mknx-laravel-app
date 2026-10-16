@@ -3,7 +3,7 @@ import { onMounted, ref, useTemplateRef } from 'vue';
 
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps<{
+const { autofocus } = defineProps<{
   autofocus?: boolean;
   passwordrules?: string;
 }>();
@@ -15,11 +15,13 @@ function focus() {
   inputRef.value?.$el?.querySelector('input')?.focus();
 }
 
-onMounted(() => {
-  if (props.autofocus) focus();
-});
-
 defineExpose({ focus });
+
+onMounted(() => {
+  if (autofocus) {
+    focus();
+  }
+});
 </script>
 
 <template>

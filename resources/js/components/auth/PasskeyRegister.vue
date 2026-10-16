@@ -1,12 +1,24 @@
 <script setup lang="ts">
-import { usePasskeyRegister } from '@laravel/passkeys/vue';
 import { ref } from 'vue';
+
+import { usePasskeyRegister } from '@laravel/passkeys/vue';
 
 const emit = defineEmits<{
   success: [];
 }>();
 
-const getDefaultPasskeyName = () => {
+const name = ref(getDefaultPasskeyName());
+const showForm = ref(false);
+
+const { register, isLoading, error, isSupported } = usePasskeyRegister({
+  onSuccess: () => {
+    name.value = '';
+    showForm.value = false;
+    emit('success');
+  },
+});
+
+function getDefaultPasskeyName() {
   const ua = navigator.userAgent;
 
   const browser = [
@@ -26,20 +38,9 @@ const getDefaultPasskeyName = () => {
   ].find(({ pattern }) => pattern.test(ua))?.name;
 
   return [browser, os].filter(Boolean).join(' on ') || '';
-};
+}
 
-const name = ref(getDefaultPasskeyName());
-const showForm = ref(false);
-
-const { register, isLoading, error, isSupported } = usePasskeyRegister({
-  onSuccess: () => {
-    name.value = '';
-    showForm.value = false;
-    emit('success');
-  },
-});
-
-const handleSubmit = async (event: Event) => {
+async function handleSubmit(event: Event) {
   event.preventDefault();
 
   if (!name.value.trim()) {
@@ -47,12 +48,12 @@ const handleSubmit = async (event: Event) => {
   }
 
   await register(name.value);
-};
+}
 
-const handleCancel = () => {
+function handleCancel() {
   showForm.value = false;
   name.value = '';
-};
+}
 </script>
 
 <template>
@@ -76,6 +77,7 @@ const handleCancel = () => {
 
     <div class="flex gap-2">
       <VBtn type="submit" color="primary" :loading="isLoading" :disabled="!name.trim()"> Register passkey </VBtn>
+
       <VBtn type="button" variant="text" @click="handleCancel"> Cancel </VBtn>
     </div>
   </form>

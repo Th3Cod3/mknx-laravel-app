@@ -1,28 +1,33 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
 
+import ManagePasskeys from '@/components/auth/ManagePasskeys.vue';
+import type { Props as ManagePasskeysProps } from '@/components/auth/ManagePasskeys.vue';
+import ManageTwoFactor from '@/components/auth/ManageTwoFactor.vue';
+import type { Props as ManageTwoFactorProps } from '@/components/auth/ManageTwoFactor.vue';
+import PasswordInput from '@/components/forms/auth/PasswordInput.vue';
+import Heading from '@/components/general/Heading.vue';
+
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
-import Heading from '@/components/Heading.vue';
-import ManagePasskeys from '@/components/ManagePasskeys.vue';
-import type { Props as ManagePasskeysProps } from '@/components/ManagePasskeys.vue';
-import ManageTwoFactor from '@/components/ManageTwoFactor.vue';
-import type { Props as ManageTwoFactorProps } from '@/components/ManageTwoFactor.vue';
-import PasswordInput from '@/components/PasswordInput.vue';
 import { edit } from '@/routes/security';
 
-type Props = { passwordRules: string } & ManagePasskeysProps & ManageTwoFactorProps;
-
-defineProps<Props>();
+type Props = {
+  passwordRules: string;
+} & ManagePasskeysProps &
+  ManageTwoFactorProps;
 
 defineOptions({
   layout: {
     breadcrumbs: [{ title: 'Security settings', href: edit() }],
   },
 });
+
+defineProps<Props>();
 </script>
 
 <template>
   <Head title="Security settings" />
+
   <h1 class="sr-only">Security settings</h1>
 
   <div class="space-y-6">
@@ -46,6 +51,7 @@ defineOptions({
         autocomplete="current-password"
         :error-messages="errors.current_password"
       />
+
       <PasswordInput
         id="password"
         name="password"
@@ -54,6 +60,7 @@ defineOptions({
         :passwordrules="passwordRules"
         :error-messages="errors.password"
       />
+
       <PasswordInput
         id="password_confirmation"
         name="password_confirmation"
@@ -69,8 +76,8 @@ defineOptions({
         class="text-primary-foreground"
         :loading="processing"
         data-test="update-password-button"
-        >Save</VBtn
-      >
+        text="Save"
+      />
     </Form>
   </div>
 
@@ -79,5 +86,6 @@ defineOptions({
     :requiresConfirmation="requiresConfirmation"
     :twoFactorEnabled="twoFactorEnabled"
   />
+
   <ManagePasskeys :canManagePasskeys="canManagePasskeys" :passkeys="passkeys" />
 </template>

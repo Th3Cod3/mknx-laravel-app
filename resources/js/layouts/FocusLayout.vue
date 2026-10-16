@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 
-import AppearanceMenu from '@/components/AppearanceMenu.vue';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AppLogoIcon from '@/components/branding/AppLogoIcon.vue';
+import AppearanceMenu from '@/components/general/AppearanceMenu.vue';
+import Toaster from '@/components/general/Toaster.vue';
+
 import { home } from '@/routes';
 
-defineProps<{
-  title?: string;
-  description?: string;
-}>();
+withDefaults(
+  defineProps<{
+    maxWidth?: number;
+  }>(),
+  {
+    maxWidth: 448,
+  }
+);
 </script>
 
 <template>
@@ -18,23 +24,15 @@ defineProps<{
         <AppearanceMenu />
       </div>
 
-      <VContainer class="max-w-md p-0">
-        <Link :href="home()" aria-label="Home" class="mx-auto mb-2 flex w-fit">
+      <VContainer :max-width="maxWidth" class="pa-0">
+        <Link :href="home()" aria-label="Home" class="mx-auto flex w-fit">
           <AppLogoIcon class="size-32 fill-current" />
         </Link>
 
-        <VCard rounded="xl">
-          <VCardItem class="px-10 pt-8 pb-0 text-center">
-            <VCardTitle tag="h1">{{ title }}</VCardTitle>
-
-            <VCardSubtitle v-if="description">{{ description }}</VCardSubtitle>
-          </VCardItem>
-
-          <VCardText class="px-10 py-8">
-            <slot />
-          </VCardText>
-        </VCard>
+        <slot />
       </VContainer>
     </VMain>
+
+    <Toaster />
   </VApp>
 </template>
