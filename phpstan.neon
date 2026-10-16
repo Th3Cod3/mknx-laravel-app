@@ -77,6 +77,3 @@ parameters:
   generalizeEnvReturnType: true
   checkAuthCallsWhenInRequestScope: true
   parseModelCastsMethod: true
-
-  ignoreErrors:
-    - '#PHPDoc tag @mixin contains unknown class [a-zA-Z0-9\\_]+IdeHelper#'

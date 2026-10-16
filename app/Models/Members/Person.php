@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Models\Members;
+
+use App\Models\User;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
+
+class Person extends Model
+{
+    use HasUuids;
+    use LogsActivity;
+
+    protected $fillable = [
+        'first_name',
+        'last_name',
+        'email',
+        'provisional_email',
+        'type',
+        'identity_review_status',
+    ];
+
+    protected $appends = ['name'];
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()->logOnly(['first_name', 'last_name', 'type', 'identity_review_status'])->logOnlyDirty();
+    }
+
+    /** @return HasOne<User, $this> */
+    public function user(): HasOne
+    {
+        return $this->hasOne(User::class);
+    }
+
+    /** @return BelongsToMany<Person, $this, Guardianship> */
+    public function children(): BelongsToMany
+    {
+        return $this->belongsToMany(self::class, 'guardianships', 'guardian_person_id', 'child_person_id')
+            ->using(Guardianship::class)
+            ->withTimestamps();
+    }
+
+    /** @return Attribute<string, never> */
+    protected function name(): Attribute
+    {
+        return Attribute::get(fn (): string => trim($this->first_name . ' ' . $this->last_name));
+    }
+}

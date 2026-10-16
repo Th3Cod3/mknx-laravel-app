@@ -17,7 +17,7 @@ alias pap="php artisan permission:update"
 alias patf="php artisan test --filter"
 
 alias cof="composer format; pnpm format:blade; pnpm format"
-alias coc="composer lint; composer types:check;"
+alias coc="composer format; composer types:check;"
 alias cos="composer phpstan"
 alias coide="composer ide"
 alias coa="cof; coc"

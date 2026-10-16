@@ -2,7 +2,8 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { VBtn } from 'vuetify/components';
 
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AppLogoIcon from '@/components/branding/AppLogoIcon.vue';
+
 import { membership, schedule, trialClass } from '@/routes';
 </script>
 
@@ -20,6 +21,7 @@ import { membership, schedule, trialClass } from '@/routes';
         class="pointer-events-none absolute -top-40 right-[-12rem] size-[34rem] rounded-full border-[6rem] border-primary/10 dark:border-primary/20"
         aria-hidden="true"
       />
+
       <div
         class="pointer-events-none absolute bottom-[-18rem] left-[-12rem] size-[36rem] rounded-full bg-primary/8 blur-3xl dark:bg-primary/20"
         aria-hidden="true"
@@ -63,6 +65,7 @@ import { membership, schedule, trialClass } from '@/routes';
               >
                 Book a trial class
               </Link>
+
               <Link :as="VBtn" :href="schedule()" variant="outlined" size="large" class="w-full text-inherit sm:w-auto">
                 View the schedule
               </Link>
@@ -77,11 +80,14 @@ import { membership, schedule, trialClass } from '@/routes';
 
           <div class="relative mx-auto w-full max-w-[17rem] sm:max-w-md md:max-w-none" aria-hidden="true">
             <div class="absolute inset-4 rotate-3 rounded-[2rem] bg-primary sm:rotate-6" />
+
             <div
               class="relative flex aspect-square items-center justify-center overflow-hidden rounded-[2rem] bg-brand-sand p-6 shadow-2xl shadow-brand-ink/15 sm:p-14"
             >
               <div class="absolute inset-6 rounded-full border border-brand-burgundy/20" />
+
               <div class="absolute inset-14 rounded-full border border-brand-burgundy/15" />
+
               <AppLogoIcon class="relative z-10 w-full max-w-xs drop-shadow-lg" />
             </div>
           </div>
@@ -94,15 +100,18 @@ import { membership, schedule, trialClass } from '@/routes';
     <section class="bg-surface py-14 text-foreground sm:py-20 md:py-28" aria-labelledby="join-title">
       <VContainer class="max-w-6xl px-5 text-center sm:px-6">
         <p class="mb-4 font-mono text-xs font-bold tracking-[0.22em] text-primary uppercase">See you on the mat</p>
+
         <h2
           id="join-title"
           class="mx-auto max-w-3xl text-3xl leading-tight font-black tracking-tight uppercase sm:text-4xl md:text-5xl"
         >
           Your first step starts here.
         </h2>
+
         <p class="mx-auto mt-5 max-w-xl text-base leading-relaxed opacity-75 sm:text-lg">
           Curious about Jiu-Jitsu? Join us in The Hague city centre and experience it for yourself.
         </p>
+
         <div class="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-center sm:gap-4">
           <Link
             :as="VBtn"
@@ -115,6 +124,7 @@ import { membership, schedule, trialClass } from '@/routes';
           >
             Try a class
           </Link>
+
           <Link :as="VBtn" :href="membership()" variant="outlined" size="large" class="w-full text-inherit sm:w-auto">
             Explore memberships
           </Link>
@@ -127,7 +137,9 @@ import { membership, schedule, trialClass } from '@/routes';
         class="flex max-w-6xl flex-col gap-3 px-5 text-center text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:text-left"
       >
         <span class="font-bold tracking-wider uppercase">MKNX Jiu-Jitsu</span>
+
         <span class="opacity-70">Brazilian Jiu-Jitsu · The Hague city centre</span>
+
         <span class="opacity-70">© {{ new Date().getFullYear() }} MKNX Jiu-Jitsu</span>
       </VContainer>
     </footer>

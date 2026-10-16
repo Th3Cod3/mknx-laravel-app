@@ -13,11 +13,12 @@ trait ProfileValidationRules
      *
      * @return array<string, array<int, ValidationRule|array<mixed>|string>>
      */
-    protected function profileRules(?int $userId = null): array
+    protected function profileRules(?string $userId = null, bool $requireUniqueEmail = true): array
     {
         return [
-            'name' => $this->nameRules(),
-            'email' => $this->emailRules($userId),
+            'first_name' => $this->nameRules(),
+            'last_name' => $this->nameRules(),
+            'email' => $this->emailRules($userId, $requireUniqueEmail),
         ];
     }
 
@@ -36,16 +37,21 @@ trait ProfileValidationRules
      *
      * @return array<int, ValidationRule|array<mixed>|string>
      */
-    protected function emailRules(?int $userId = null): array
+    protected function emailRules(?string $userId = null, bool $requireUniqueEmail = true): array
     {
-        return [
+        $rules = [
             'required',
             'string',
             'email',
             'max:255',
-            $userId === null
-                ? Rule::unique(User::class)
-                : Rule::unique(User::class)->ignore($userId),
         ];
+
+        if ($requireUniqueEmail) {
+            $rules[] = $userId === null
+                ? Rule::unique(User::class)
+                : Rule::unique(User::class)->ignore($userId);
+        }
+
+        return $rules;
     }
 }

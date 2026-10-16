@@ -2,15 +2,14 @@
 
 namespace Database\Seeders;
 
+use App\Models\Auth\Permission;
+use App\Models\Auth\Role;
 use Illuminate\Database\Seeder;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
 class PermissionsSeeder extends Seeder
 {
-    /**
-     * Seed the application's database.
-     */
+    /** Seed the application's database. */
     public function run(): void
     {
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
@@ -27,18 +26,21 @@ class PermissionsSeeder extends Seeder
         Permission::whereIn('name', array_keys($dbPermissions))->delete();
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
+        Role::findOrCreate('admin')->syncPermissions($permissions);
+
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 
     public function getPermissionsRecursively(array $permissions, string $concat = '', array &$result = []): array
     {
         foreach ($permissions as $section => $permission) {
             if (\is_array($permission)) {
-                $this->getPermissionsRecursively($permission, $concat.$section.'.', $result);
+                $this->getPermissionsRecursively($permission, $concat . $section . '.', $result);
 
                 continue;
             }
 
-            $result[] = $concat.$permission;
+            $result[] = $concat . $permission;
         }
 
         return $result;

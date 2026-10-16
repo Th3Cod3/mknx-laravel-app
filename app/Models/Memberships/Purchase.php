@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Models\Memberships;
+
+use App\Enums\Billing\Currency;
+use App\Enums\Memberships\PlanKind;
+use App\Models\Billing\PaymentReference;
+use App\Models\Members\Person;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
+
+class Purchase extends Model
+{
+    use HasUuids;
+    use LogsActivity;
+
+    protected $fillable = [
+        'buyer_user_id',
+        'person_id',
+        'plan_id',
+        'checkout_token',
+        'plan_name',
+        'terms',
+        'terms_accepted_at',
+        'kind',
+        'price',
+        'currency',
+        'billing_interval',
+        'duration_days',
+        'visits',
+        'weekly_limit',
+        'status',
+    ];
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()->logOnly(['status'])->logOnlyDirty();
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function buyer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'buyer_user_id');
+    }
+
+    /** @return BelongsTo<Person, $this> */
+    public function person(): BelongsTo
+    {
+        return $this->belongsTo(Person::class);
+    }
+
+    /** @return BelongsTo<Plan, $this> */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class);
+    }
+
+    /** @return HasMany<PaymentReference, $this> */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(PaymentReference::class);
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'price' => 'decimal:2',
+            'kind' => PlanKind::class,
+            'currency' => Currency::class,
+        ];
+    }
+}

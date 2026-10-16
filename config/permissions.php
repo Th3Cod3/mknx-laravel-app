@@ -31,6 +31,19 @@ if (! function_exists('softDeletePermissions')) {
 }
 
 return [
+    'plan' => [
+        ...crudPermissions(),
+    ],
+    'person' => [
+        'review',
+    ],
+    'purchase' => [
+        'list',
+        'view',
+    ],
+    'access_grant' => [
+        'update',
+    ],
     'access' => [
         'change_password',
         'user' => [

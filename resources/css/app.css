@@ -2,7 +2,7 @@
 @import 'tailwindcss/utilities' layer(tailwind-utilities);
 
 /* Vuetify generates color classes at runtime from component color props. */
-@source inline('{bg,text}-{background,surface,surface-variant,primary,success,warning,error,info}');
+@source inline('{bg,text}-{background,surface,surface-variant,primary,secondary,success,warning,error,info}');
 
 @theme inline {
   --color-background: rgb(var(--v-theme-background));
@@ -11,6 +11,8 @@
   --color-surface-variant: rgb(var(--v-theme-surface-variant));
   --color-primary: rgb(var(--v-theme-primary));
   --color-primary-foreground: rgb(var(--v-theme-on-primary));
+  --color-secondary: rgb(var(--v-theme-secondary));
+  --color-secondary-foreground: rgb(var(--v-theme-on-secondary));
   --color-muted: rgb(var(--v-theme-surface-variant));
   --color-muted-foreground: rgb(var(--v-theme-on-surface-variant));
   --color-success: rgb(var(--v-theme-success));
@@ -23,6 +25,21 @@
   --color-brand-burgundy: #923541;
   --color-brand-cream: #f6efce;
   --color-brand-sand: #e8dbc4;
+}
+
+/* Vuetify color props use bg-* classes; pair their backgrounds with theme-aware text colors. */
+@layer tailwind-utilities {
+  .bg-primary {
+    color: rgb(var(--v-theme-on-primary));
+  }
+
+  .bg-secondary {
+    color: rgb(var(--v-theme-on-secondary));
+  }
+
+  .bg-error {
+    color: rgb(var(--v-theme-on-error));
+  }
 }
 
 @custom-variant light (&:where(.v-theme--light, .v-theme--light *));
