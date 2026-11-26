@@ -5,7 +5,7 @@ import { VBtn } from 'vuetify/components';
 import AppLogoIcon from '@/components/branding/AppLogoIcon.vue';
 import AppearanceMenu from '@/components/general/AppearanceMenu.vue';
 
-import { dashboard, home, login, membership, register, schedule } from '@/routes';
+import { dashboard, home, login, membership, register, schedule } from '@/wayfinder/routes';
 
 const page = usePage();
 </script>

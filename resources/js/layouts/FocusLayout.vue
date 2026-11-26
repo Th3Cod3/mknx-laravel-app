@@ -5,7 +5,7 @@ import AppLogoIcon from '@/components/branding/AppLogoIcon.vue';
 import AppearanceMenu from '@/components/general/AppearanceMenu.vue';
 import Toaster from '@/components/general/Toaster.vue';
 
-import { home } from '@/routes';
+import { home } from '@/wayfinder/routes';
 
 withDefaults(
   defineProps<{

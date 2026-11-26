@@ -5,8 +5,8 @@ import AuthCard from '@/components/cards/auth/AuthCard.vue';
 import PasswordInput from '@/components/forms/auth/PasswordInput.vue';
 import TextLink from '@/components/general/TextLink.vue';
 
-import { login } from '@/routes';
-import { store } from '@/routes/register';
+import { login } from '@/wayfinder/routes';
+import { store } from '@/wayfinder/routes/register';
 
 defineProps<{
   passwordRules: string;

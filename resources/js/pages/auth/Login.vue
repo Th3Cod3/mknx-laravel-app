@@ -7,9 +7,9 @@ import PasskeyVerify from '@/components/auth/PasskeyVerify.vue';
 import AuthCard from '@/components/cards/auth/AuthCard.vue';
 import TextLink from '@/components/general/TextLink.vue';
 
-import { register } from '@/routes';
-import { store } from '@/routes/login';
-import { request } from '@/routes/password';
+import { register } from '@/wayfinder/routes';
+import { store } from '@/wayfinder/routes/login';
+import { request } from '@/wayfinder/routes/password';
 
 defineProps<{
   status?: string;

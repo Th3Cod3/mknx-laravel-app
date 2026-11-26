@@ -5,7 +5,7 @@ import { Form } from '@inertiajs/vue3';
 
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
 
-import { regenerateRecoveryCodes } from '@/routes/two-factor';
+import { regenerateRecoveryCodes } from '@/wayfinder/routes/two-factor';
 
 const { recoveryCodesList, fetchRecoveryCodes, errors } = useTwoFactorAuth();
 const isRecoveryCodesVisible = ref(false);

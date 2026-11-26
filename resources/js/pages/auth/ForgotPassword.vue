@@ -4,8 +4,8 @@ import { Form, Head } from '@inertiajs/vue3';
 import AuthCard from '@/components/cards/auth/AuthCard.vue';
 import TextLink from '@/components/general/TextLink.vue';
 
-import { login } from '@/routes';
-import { email } from '@/routes/password';
+import { login } from '@/wayfinder/routes';
+import { email } from '@/wayfinder/routes/password';
 
 defineProps<{
   status?: string;

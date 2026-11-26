@@ -4,7 +4,7 @@ import { VBtn } from 'vuetify/components';
 
 import AppLogoIcon from '@/components/branding/AppLogoIcon.vue';
 
-import { membership, schedule, trialClass } from '@/routes';
+import { membership, schedule, trialClass } from '@/wayfinder/routes';
 </script>
 
 <template>

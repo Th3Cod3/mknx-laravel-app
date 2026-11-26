@@ -4,9 +4,9 @@ import { computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { VListItem } from 'vuetify/components';
 
-import { logout } from '@/routes';
-import { edit as profile } from '@/routes/profile';
-import { edit as security } from '@/routes/security';
+import { logout } from '@/wayfinder/routes';
+import { edit as profile } from '@/wayfinder/routes/profile';
+import { edit as security } from '@/wayfinder/routes/security';
 
 const page = usePage();
 const memberName = computed(() => {

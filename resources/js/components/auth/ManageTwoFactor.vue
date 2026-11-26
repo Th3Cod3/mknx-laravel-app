@@ -9,7 +9,7 @@ import TwoFactorSetupModal from '@/components/modals/auth/TwoFactorSetupModal.vu
 
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
 
-import { disable, enable } from '@/routes/two-factor';
+import { disable, enable } from '@/wayfinder/routes/two-factor';
 
 export type Props = {
   canManageTwoFactor?: boolean;

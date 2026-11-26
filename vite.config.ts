@@ -47,9 +47,7 @@ export default defineConfig(({ mode }) => {
         autoImport: true,
         styles: { configFile: 'resources/css/settings.scss' },
       }),
-      wayfinder({
-        formVariants: true,
-      }),
+      wayfinder(),
     ]),
     server: {
       host: '0.0.0.0',

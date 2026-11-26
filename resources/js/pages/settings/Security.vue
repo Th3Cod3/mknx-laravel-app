@@ -8,8 +8,8 @@ import type { Props as ManageTwoFactorProps } from '@/components/auth/ManageTwoF
 import PasswordInput from '@/components/forms/auth/PasswordInput.vue';
 import Heading from '@/components/general/Heading.vue';
 
-import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
-import { edit } from '@/routes/security';
+import SecurityController from '@/wayfinder/App/Http/Controllers/Settings/SecurityController';
+import { edit } from '@/wayfinder/routes/security';
 
 type Props = {
   passwordRules: string;

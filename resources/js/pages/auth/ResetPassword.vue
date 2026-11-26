@@ -4,7 +4,7 @@ import { Form, Head } from '@inertiajs/vue3';
 import AuthCard from '@/components/cards/auth/AuthCard.vue';
 import PasswordInput from '@/components/forms/auth/PasswordInput.vue';
 
-import { update } from '@/routes/password';
+import { update } from '@/wayfinder/routes/password';
 
 defineProps<{
   token: string;

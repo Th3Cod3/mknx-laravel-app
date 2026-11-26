@@ -2,7 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { VBtn } from 'vuetify/components';
 
-import { home } from '@/routes';
+import { home } from '@/wayfinder/routes';
 
 defineProps<{
   title: string;

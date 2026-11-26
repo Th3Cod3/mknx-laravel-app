@@ -5,7 +5,7 @@ import { Form, Head } from '@inertiajs/vue3';
 
 import AuthCard from '@/components/cards/auth/AuthCard.vue';
 
-import { store } from '@/routes/two-factor/login';
+import { store } from '@/wayfinder/routes/two-factor/login';
 import type { TwoFactorConfigContent } from '@/types';
 
 const showRecoveryInput = ref(false);

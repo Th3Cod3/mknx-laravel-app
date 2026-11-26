@@ -10,7 +10,7 @@ import Toaster from '@/components/general/Toaster.vue';
 import AppSidebarAccountMenu from '@/components/navigation/AppSidebarAccountMenu.vue';
 import AppSidebarNavigation from '@/components/navigation/AppSidebarNavigation.vue';
 
-import { home } from '@/routes';
+import { home } from '@/wayfinder/routes';
 import type { BreadcrumbItem } from '@/types';
 
 withDefaults(

@@ -5,7 +5,7 @@ import PasskeyItem from '@/components/auth/PasskeyItem.vue';
 import PasskeyRegister from '@/components/auth/PasskeyRegister.vue';
 import Heading from '@/components/general/Heading.vue';
 
-import { destroy } from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyRegistrationController';
+import { destroy } from '@/wayfinder/Laravel/Passkeys/Http/Controllers/PasskeyRegistrationController';
 import type { Passkey } from '@/types/auth';
 
 export type Props = {

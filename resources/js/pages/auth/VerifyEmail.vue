@@ -4,8 +4,8 @@ import { VBtn } from 'vuetify/components';
 
 import AuthCard from '@/components/cards/auth/AuthCard.vue';
 
-import { logout } from '@/routes';
-import { send } from '@/routes/verification';
+import { logout } from '@/wayfinder/routes';
+import { send } from '@/wayfinder/routes/verification';
 
 defineProps<{
   status?: string;

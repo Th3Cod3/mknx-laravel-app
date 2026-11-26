@@ -3,7 +3,7 @@ import type { UrlMethodPair } from '@inertiajs/core';
 import { router, usePage } from '@inertiajs/vue3';
 import { usePasskeyVerify } from '@laravel/passkeys/vue';
 
-import { dashboard } from '@/routes';
+import { dashboard } from '@/wayfinder/routes';
 
 type Props = {
   routes?: {

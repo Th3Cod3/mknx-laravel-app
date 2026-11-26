@@ -8,8 +8,8 @@ import PasswordInput from '@/components/forms/auth/PasswordInput.vue';
 import {
   index as confirmOptions,
   store as confirmStore,
-} from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyConfirmationController';
-import { store } from '@/routes/password/confirm';
+} from '@/wayfinder/Laravel/Passkeys/Http/Controllers/PasskeyConfirmationController';
+import { store } from '@/wayfinder/routes/password/confirm';
 </script>
 
 <template>

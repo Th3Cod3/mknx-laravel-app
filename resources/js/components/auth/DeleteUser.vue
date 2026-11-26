@@ -6,7 +6,7 @@ import { Form } from '@inertiajs/vue3';
 import PasswordInput from '@/components/forms/auth/PasswordInput.vue';
 import Heading from '@/components/general/Heading.vue';
 
-import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
+import ProfileController from '@/wayfinder/App/Http/Controllers/Settings/ProfileController';
 
 const dialog = ref(false);
 const passwordInput = useTemplateRef('passwordInput');

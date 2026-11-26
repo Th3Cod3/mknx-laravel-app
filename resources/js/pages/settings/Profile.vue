@@ -7,9 +7,9 @@ import { VBtn } from 'vuetify/components';
 import DeleteUser from '@/components/auth/DeleteUser.vue';
 import Heading from '@/components/general/Heading.vue';
 
-import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
-import { edit } from '@/routes/profile';
-import { send } from '@/routes/verification';
+import ProfileController from '@/wayfinder/App/Http/Controllers/Settings/ProfileController';
+import { edit } from '@/wayfinder/routes/profile';
+import { send } from '@/wayfinder/routes/verification';
 
 defineOptions({
   layout: {

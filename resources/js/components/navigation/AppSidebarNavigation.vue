@@ -2,11 +2,11 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { VListItem } from 'vuetify/components';
 
-import { dashboard } from '@/routes';
-import { membership } from '@/routes';
-import { index as identityReview } from '@/routes/identity';
-import { index as plans } from '@/routes/plans';
-import { index as staffPurchases } from '@/routes/purchases';
+import { dashboard } from '@/wayfinder/routes';
+import { membership } from '@/wayfinder/routes';
+import { index as identityReview } from '@/wayfinder/routes/identity';
+import { index as plans } from '@/wayfinder/routes/plans';
+import { index as staffPurchases } from '@/wayfinder/routes/purchases';
 
 const page = usePage();
 const canManagePlans = page.props.auth.permissions.includes('plan.list');

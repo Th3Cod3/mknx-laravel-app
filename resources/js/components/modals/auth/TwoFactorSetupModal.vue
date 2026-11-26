@@ -6,7 +6,7 @@ import { useClipboard } from '@vueuse/core';
 
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
 
-import { confirm } from '@/routes/two-factor';
+import { confirm } from '@/wayfinder/routes/two-factor';
 import type { TwoFactorConfigContent } from '@/types';
 
 const isOpen = defineModel<boolean>('isOpen');
