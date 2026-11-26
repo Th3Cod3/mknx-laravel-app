@@ -1,0 +1,21 @@
+{
+  "mcp": {
+    "servers": {
+      "laravel-boost": {
+        "type": "local",
+        "command": [
+          "docker",
+          "compose",
+          "run",
+          "--rm",
+          "--no-deps",
+          "-T",
+          "web",
+          "php",
+          "artisan",
+          "boost:mcp"
+        ]
+      }
+    }
+  }
+}

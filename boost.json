@@ -1,0 +1,21 @@
+{
+    "agents": [
+        "opencode",
+        "codex",
+        "claude_code"
+    ],
+    "cloud": false,
+    "guidelines": true,
+    "packages": [
+        "spatie/laravel-activitylog",
+        "spatie/laravel-permission",
+        "barryvdh/laravel-debugbar"
+    ],
+    "skills": [
+        "fortify-development",
+        "laravel-best-practices",
+        "tailwindcss-development",
+        "laravel-permission-development",
+        "debug-using-debugbar"
+    ]
+}
