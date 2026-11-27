@@ -6,7 +6,6 @@ import type { Props as ManagePasskeysProps } from '@/components/auth/ManagePassk
 import ManageTwoFactor from '@/components/auth/ManageTwoFactor.vue';
 import type { Props as ManageTwoFactorProps } from '@/components/auth/ManageTwoFactor.vue';
 import PasswordInput from '@/components/forms/auth/PasswordInput.vue';
-import Heading from '@/components/general/Heading.vue';
 
 import SecurityController from '@/wayfinder/App/Http/Controllers/Settings/SecurityController';
 import { edit } from '@/wayfinder/routes/security';
@@ -28,64 +27,72 @@ defineProps<Props>();
 <template>
   <Head title="Security settings" />
 
-  <h1 class="sr-only">Security settings</h1>
+  <div class="grid gap-6">
+    <header>
+      <h1 class="text-2xl font-semibold">Security settings</h1>
 
-  <div class="space-y-6">
-    <Heading
-      variant="small"
-      title="Update password"
-      description="Ensure your account is using a long, random password to stay secure"
+      <p class="mt-1 text-muted-foreground">Manage how you sign in and protect your account.</p>
+    </header>
+
+    <VCard variant="flat" tag="section" aria-labelledby="update-password-heading">
+      <VCardItem prepend-icon="mdi-lock-outline">
+        <VCardTitle id="update-password-heading" tag="h2" class="text-wrap">Update password</VCardTitle>
+
+        <VCardSubtitle class="text-wrap">Use a long, random password to keep your account secure.</VCardSubtitle>
+      </VCardItem>
+
+      <VCardText>
+        <Form
+          v-bind="SecurityController.update.form()"
+          :options="{ preserveScroll: true }"
+          reset-on-success
+          :reset-on-error="['password', 'password_confirmation', 'current_password']"
+          v-slot="{ errors, processing }"
+        >
+          <PasswordInput
+            id="current_password"
+            name="current_password"
+            label="Current password"
+            autocomplete="current-password"
+            :error-messages="errors.current_password"
+          />
+
+          <PasswordInput
+            id="password"
+            name="password"
+            label="New password"
+            autocomplete="new-password"
+            :passwordrules="passwordRules"
+            :error-messages="errors.password"
+          />
+
+          <PasswordInput
+            id="password_confirmation"
+            name="password_confirmation"
+            label="Confirm password"
+            autocomplete="new-password"
+            :passwordrules="passwordRules"
+            :error-messages="errors.password_confirmation"
+          />
+
+          <VBtn
+            type="submit"
+            color="primary"
+            class="text-primary-foreground"
+            :loading="processing"
+            data-test="update-password-button"
+            text="Save password"
+          />
+        </Form>
+      </VCardText>
+    </VCard>
+
+    <ManageTwoFactor
+      :canManageTwoFactor="canManageTwoFactor"
+      :requiresConfirmation="requiresConfirmation"
+      :twoFactorEnabled="twoFactorEnabled"
     />
 
-    <Form
-      v-bind="SecurityController.update.form()"
-      :options="{ preserveScroll: true }"
-      reset-on-success
-      :reset-on-error="['password', 'password_confirmation', 'current_password']"
-      v-slot="{ errors, processing }"
-    >
-      <PasswordInput
-        id="current_password"
-        name="current_password"
-        label="Current password"
-        autocomplete="current-password"
-        :error-messages="errors.current_password"
-      />
-
-      <PasswordInput
-        id="password"
-        name="password"
-        label="New password"
-        autocomplete="new-password"
-        :passwordrules="passwordRules"
-        :error-messages="errors.password"
-      />
-
-      <PasswordInput
-        id="password_confirmation"
-        name="password_confirmation"
-        label="Confirm password"
-        autocomplete="new-password"
-        :passwordrules="passwordRules"
-        :error-messages="errors.password_confirmation"
-      />
-
-      <VBtn
-        type="submit"
-        color="primary"
-        class="text-primary-foreground"
-        :loading="processing"
-        data-test="update-password-button"
-        text="Save"
-      />
-    </Form>
+    <ManagePasskeys :canManagePasskeys="canManagePasskeys" :passkeys="passkeys" />
   </div>
-
-  <ManageTwoFactor
-    :canManageTwoFactor="canManageTwoFactor"
-    :requiresConfirmation="requiresConfirmation"
-    :twoFactorEnabled="twoFactorEnabled"
-  />
-
-  <ManagePasskeys :canManagePasskeys="canManagePasskeys" :passkeys="passkeys" />
 </template>

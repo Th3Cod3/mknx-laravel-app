@@ -4,7 +4,6 @@ import { onUnmounted, ref } from 'vue';
 import { Form } from '@inertiajs/vue3';
 
 import TwoFactorRecoveryCodes from '@/components/auth/TwoFactorRecoveryCodes.vue';
-import Heading from '@/components/general/Heading.vue';
 import TwoFactorSetupModal from '@/components/modals/auth/TwoFactorSetupModal.vue';
 
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
@@ -30,49 +29,44 @@ onUnmounted(() => clearTwoFactorAuthData());
 </script>
 
 <template>
-  <div v-if="canManageTwoFactor" class="space-y-6">
-    <Heading
-      variant="small"
-      title="Two-factor authentication"
-      description="Manage your two-factor authentication settings"
-    />
+  <VCard v-if="canManageTwoFactor" variant="flat" tag="section" aria-labelledby="two-factor-heading">
+    <VCardItem prepend-icon="mdi-shield-outline">
+      <VCardTitle id="two-factor-heading" tag="h2" class="text-wrap">Two-factor authentication</VCardTitle>
 
-    <div v-if="!twoFactorEnabled" class="flex flex-col items-start justify-start space-y-4">
-      <p class="text-sm text-muted-foreground">
-        When you enable two-factor authentication, you will be prompted for a secure pin during login. This pin can be
-        retrieved from a TOTP-supported application on your phone.
-      </p>
+      <VCardSubtitle class="text-wrap">Add an extra step when signing in.</VCardSubtitle>
+    </VCardItem>
 
-      <div>
+    <VCardText class="space-y-4">
+      <template v-if="!twoFactorEnabled">
+        <p class="text-sm text-muted-foreground">
+          When you enable two-factor authentication, you’ll enter a code from your authenticator app each time you sign
+          in.
+        </p>
+
         <VBtn v-if="hasSetupData" color="primary" prepend-icon="mdi-shield-check" @click="showSetupModal = true">
           Continue setup
         </VBtn>
 
         <Form v-else v-bind="enable.form()" @success="showSetupModal = true" #default="{ processing }">
-          <VBtn type="submit" color="primary" :loading="processing"> Enable 2FA </VBtn>
+          <VBtn type="submit" color="primary" :loading="processing">Enable 2FA</VBtn>
         </Form>
-      </div>
-    </div>
+      </template>
 
-    <div v-else class="flex flex-col items-start justify-start space-y-4">
-      <p class="text-sm text-muted-foreground">
-        You will be prompted for a secure, random pin during login, which you can retrieve from the TOTP-supported
-        application on your phone.
-      </p>
+      <template v-else>
+        <p class="text-sm text-muted-foreground">Use the code from your authenticator app when you sign in.</p>
 
-      <div class="relative inline">
         <Form v-bind="disable.form()" #default="{ processing }">
-          <VBtn color="error" type="submit" :loading="processing"> Disable 2FA </VBtn>
+          <VBtn color="error" type="submit" :loading="processing">Disable 2FA</VBtn>
         </Form>
-      </div>
 
-      <TwoFactorRecoveryCodes />
-    </div>
+        <TwoFactorRecoveryCodes />
+      </template>
+    </VCardText>
 
     <TwoFactorSetupModal
       v-model:isOpen="showSetupModal"
       :requiresConfirmation="requiresConfirmation"
       :twoFactorEnabled="twoFactorEnabled"
     />
-  </div>
+  </VCard>
 </template>

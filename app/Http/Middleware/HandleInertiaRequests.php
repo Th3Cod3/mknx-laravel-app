@@ -40,7 +40,7 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $request->user()?->loadMissing('person'),
                 'permissions' => $request->user()?->getAllPermissions()->pluck('name')->values()->all() ?? [],
                 'roles' => $request->user()?->getRoleNames()->values()->all() ?? [],
                 'impersonating' => $request->session()->has(ImpersonationService::SESSION_KEY),

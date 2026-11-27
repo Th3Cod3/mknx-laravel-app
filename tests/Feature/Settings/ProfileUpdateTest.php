@@ -28,7 +28,7 @@ class ProfileUpdateTest extends TestCase
         $response = $this
             ->actingAs($user)
             ->patch(route('profile.update'), [
-                'name' => 'Test User',
+                'first_name' => 'Test', 'last_name' => 'User',
                 'email' => 'test@example.com',
             ]);
 
@@ -39,6 +39,7 @@ class ProfileUpdateTest extends TestCase
         $user->refresh();
 
         $this->assertSame('Test User', $user->name);
+        $this->assertDatabaseHas('people', ['id' => $user->person_id, 'first_name' => 'Test', 'last_name' => 'User']);
         $this->assertSame('test@example.com', $user->email);
         $this->assertNull($user->email_verified_at);
     }
@@ -50,7 +51,7 @@ class ProfileUpdateTest extends TestCase
         $response = $this
             ->actingAs($user)
             ->patch(route('profile.update'), [
-                'name' => 'Test User',
+                'first_name' => 'Test', 'last_name' => 'User',
                 'email' => $user->email,
             ]);
 
@@ -77,6 +78,26 @@ class ProfileUpdateTest extends TestCase
 
         $this->assertGuest();
         $this->assertNull($user->fresh());
+    }
+
+    public function test_profile_requires_both_names_and_preserves_them_on_invalid_input(): void
+    {
+        $user = User::factory()->create();
+        $original = $user->person->name;
+
+        foreach (['first_name', 'last_name'] as $field) {
+            foreach (['missing', null, '', '   '] as $value) {
+                $input = ['first_name' => 'Test', 'last_name' => 'User', 'email' => $user->email];
+                if ($value === 'missing') {
+                    unset($input[$field]);
+                } else {
+                    $input[$field] = $value;
+                }
+
+                $this->actingAs($user)->patch(route('profile.update'), $input)->assertSessionHasErrors($field);
+                $this->assertSame($original, $user->person->fresh()->name);
+            }
+        }
     }
 
     public function test_correct_password_must_be_provided_to_delete_account()
