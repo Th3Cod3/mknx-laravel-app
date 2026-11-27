@@ -45,7 +45,7 @@ import { membership, schedule, trialClass } from '@/wayfinder/routes';
             >
               Understand<br />
               the
-              <span class="text-primary">mechanics.</span>
+              <span class="text-brand-burgundy dark:text-primary">mechanics.</span>
             </h1>
 
             <p class="mt-6 max-w-lg text-base leading-relaxed opacity-80 sm:mt-8 sm:text-lg">

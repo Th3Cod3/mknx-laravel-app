@@ -2,12 +2,16 @@
 
 use App\Http\Controllers\Auth\ImpersonationController;
 use App\Http\Controllers\Development\ThemePreviewController;
+use App\Http\Controllers\PublicSite\PublicPageController;
 use Illuminate\Support\Facades\Route;
 use Spatie\Permission\Middleware\RoleMiddleware;
 
-Route::inertia('/', 'Welcome')->name('home');
-Route::inertia('trial-class', 'Pending', ['title' => 'Trial classes'])->name('trial-class');
-Route::inertia('schedule', 'Pending', ['title' => 'Schedule'])->name('schedule');
+Route::controller(PublicPageController::class)->group(function () {
+    Route::get('/', 'home')->name('home');
+    Route::get('trial-class', 'trialClass')->name('trial-class');
+    Route::get('schedule', 'schedule')->name('schedule');
+});
+
 Route::inertia('membership', 'Pending', ['title' => 'Memberships'])->name('membership');
 
 Route::delete('impersonation', [ImpersonationController::class, 'destroy'])->middleware('auth')->name('impersonation.destroy');
