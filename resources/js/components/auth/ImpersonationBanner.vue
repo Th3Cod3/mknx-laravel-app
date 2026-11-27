@@ -23,7 +23,7 @@ function stopImpersonating() {
 
 <template>
   <VAlert
-    v-if="page.props.auth.impersonating"
+    v-if="page.props.auth.impersonating && page.props.auth.user"
     color="warning"
     variant="tonal"
     icon="mdi-account-switch-outline"

@@ -46,6 +46,9 @@ class SecurityTest extends TestCase
         config(['features.passkeys' => true]);
 
         $user = User::factory()->create();
+        $passkey = $user->passkeys()->create([
+            'name' => 'Personal passkey', 'credential_id' => 'security-page-key', 'credential' => [],
+        ]);
 
         $this->actingAs($user)
             ->withSession(['auth.password_confirmed_at' => time()])
@@ -55,7 +58,10 @@ class SecurityTest extends TestCase
                     ->component('settings/Security')
                     ->where('features.passkeys', true)
                     ->where('canManagePasskeys', true)
-                    ->where('passkeys', []),
+                    ->where('passkeys.0.id', $passkey->id)
+                    ->where('passkeys.0.name', 'Personal passkey')
+                    ->missing('passkeys.0.credential')
+                    ->missing('passkeys.0.credential_id'),
             );
     }
 

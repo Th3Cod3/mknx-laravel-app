@@ -44,7 +44,7 @@ const user = computed(() => page.props.auth.user);
               id="first_name"
               name="first_name"
               label="First name"
-              :model-value="user.person?.first_name ?? ''"
+              :model-value="user?.person?.first_name ?? ''"
               autocomplete="given-name"
               placeholder="First name"
               variant="outlined"
@@ -56,7 +56,7 @@ const user = computed(() => page.props.auth.user);
               id="last_name"
               name="last_name"
               label="Last name"
-              :model-value="user.person?.last_name ?? ''"
+              :model-value="user?.person?.last_name ?? ''"
               autocomplete="family-name"
               variant="outlined"
               required
@@ -69,7 +69,7 @@ const user = computed(() => page.props.auth.user);
             name="email"
             label="Email address"
             type="email"
-            :model-value="user.email"
+            :model-value="user?.email ?? ''"
             autocomplete="username"
             placeholder="Email address"
             variant="outlined"
@@ -77,7 +77,10 @@ const user = computed(() => page.props.auth.user);
             :error-messages="errors.email"
           />
 
-          <div v-if="page.props.mustVerifyEmail && !user.email_verified_at" class="mb-4 text-sm text-muted-foreground">
+          <div
+            v-if="page.props.mustVerifyEmail && user && !user.email_verified_at"
+            class="mb-4 text-sm text-muted-foreground"
+          >
             Your email address is unverified.
             <Link :as="VBtn" :href="send()" method="post" variant="text" color="primary" size="small">
               Re-send verification email

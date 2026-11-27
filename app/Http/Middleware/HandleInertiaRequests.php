@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Resources\Auth\AuthenticatedUserResource;
 use App\Services\Auth\ImpersonationService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -36,13 +37,15 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
-                'user' => $request->user()?->loadMissing('person'),
-                'permissions' => $request->user()?->getAllPermissions()->pluck('name')->values()->all() ?? [],
-                'roles' => $request->user()?->getRoleNames()->values()->all() ?? [],
+                'user' => $user ? (new AuthenticatedUserResource($user->loadMissing('person')))->resolve($request) : null,
+                'permissions' => $user?->getAllPermissions()->pluck('name')->values()->all() ?? [],
+                'roles' => $user?->getRoleNames()->values()->all() ?? [],
                 'impersonating' => $request->session()->has(ImpersonationService::SESSION_KEY),
             ],
             'features' => [
