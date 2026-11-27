@@ -21,9 +21,8 @@ class ImpersonationController extends Controller
 {
     public function index(ImpersonationIndexRequest $request): Response
     {
-        $search = trim((string) $request->validated('search', ''));
+        $search = trim($request->validated('search') ?? '');
         $user = requiredAuthUser();
-
         $users = User::query()->with('person')
             ->where('id', '!=', $user->id)
             ->whereDoesntHave('roles', function (Builder $query): void {

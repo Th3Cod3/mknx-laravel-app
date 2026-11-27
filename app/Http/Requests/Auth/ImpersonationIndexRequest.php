@@ -4,6 +4,7 @@ namespace App\Http\Requests\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
+use jbboehr\Rensei\Parse;
 
 class ImpersonationIndexRequest extends FormRequest
 {
@@ -12,12 +13,12 @@ class ImpersonationIndexRequest extends FormRequest
         return requiredAuthUser()->can('viewAny', User::class);
     }
 
-    /** @return array<string, list<string>> */
+    /** @return array<string, list<mixed>> */
     public function rules(): array
     {
         return [
-            'search' => ['nullable', 'string', 'max:100'],
-            'page' => ['sometimes', 'integer', 'min:1'],
+            'search' => ['nullable', 'string', 'max:100', Parse::string()],
+            'page' => ['sometimes', 'integer', 'min:1', Parse::integer()],
         ];
     }
 }
