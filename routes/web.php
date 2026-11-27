@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\ImpersonationController;
 use App\Http\Controllers\Development\ThemePreviewController;
+use App\Http\Controllers\Memberships\PlanController;
 use App\Http\Controllers\PublicSite\PublicPageController;
 use Illuminate\Support\Facades\Route;
 use Spatie\Permission\Middleware\RoleMiddleware;
@@ -23,6 +24,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('development/theme', ThemePreviewController::class)
         ->middleware(RoleMiddleware::using('admin|developer'))->name('development.theme');
+
+    Route::prefix('staff')->group(function () {
+        Route::resource('plans', PlanController::class)->only(['index', 'store']);
+        Route::put('plans/{plan}', [PlanController::class, 'update'])->name('plans.update');
+    });
 });
 
 require __DIR__ . '/settings.php';
