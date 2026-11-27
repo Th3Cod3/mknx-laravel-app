@@ -1,17 +1,21 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+
 import { Link, usePage } from '@inertiajs/vue3';
 import { VListItem } from 'vuetify/components';
 
 import { dashboard } from '@/wayfinder/routes';
 import { membership } from '@/wayfinder/routes';
 import { index as identityReview } from '@/wayfinder/routes/identity';
+import { index as impersonation } from '@/wayfinder/routes/impersonation';
 import { index as plans } from '@/wayfinder/routes/plans';
 import { index as staffPurchases } from '@/wayfinder/routes/purchases';
 
 const page = usePage();
-const canManagePlans = page.props.auth.permissions.includes('plan.list');
-const canReviewPeople = page.props.auth.permissions.includes('person.review');
-const canViewPurchases = page.props.auth.permissions.includes('purchase.list');
+const canManagePlans = computed(() => page.props.auth.permissions.includes('plan.list'));
+const canReviewPeople = computed(() => page.props.auth.permissions.includes('person.review'));
+const canViewPurchases = computed(() => page.props.auth.permissions.includes('purchase.list'));
+const canImpersonate = computed(() => page.props.auth.roles.includes('admin') && !page.props.auth.impersonating);
 </script>
 
 <template>
@@ -58,6 +62,16 @@ const canViewPurchases = page.props.auth.permissions.includes('purchase.list');
       title="Purchase history"
       prepend-icon="mdi-receipt-text-outline"
       color="primary"
+    />
+
+    <Link
+      v-if="canImpersonate"
+      :as="VListItem"
+      :href="impersonation()"
+      title="Impersonate user"
+      prepend-icon="mdi-account-switch-outline"
+      color="primary"
+      :active="page.url.startsWith(impersonation.url())"
     />
   </VList>
 </template>

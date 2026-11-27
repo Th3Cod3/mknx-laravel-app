@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 
+import ImpersonationBanner from '@/components/auth/ImpersonationBanner.vue';
 import AppLogoIcon from '@/components/branding/AppLogoIcon.vue';
 import AppearanceMenu from '@/components/general/AppearanceMenu.vue';
 import Toaster from '@/components/general/Toaster.vue';
@@ -25,6 +26,8 @@ withDefaults(
       </div>
 
       <VContainer :max-width="maxWidth" class="pa-0">
+        <ImpersonationBanner />
+
         <Link :href="home()" aria-label="Home" class="mx-auto flex w-fit">
           <AppLogoIcon class="size-32 fill-current" />
         </Link>

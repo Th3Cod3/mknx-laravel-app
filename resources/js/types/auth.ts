@@ -18,6 +18,7 @@ export type User = {
 
 export type Auth = {
   user: User;
+  impersonating: boolean;
   permissions: string[];
   roles: string[];
 };

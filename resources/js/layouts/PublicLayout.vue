@@ -2,6 +2,7 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { VBtn } from 'vuetify/components';
 
+import ImpersonationBanner from '@/components/auth/ImpersonationBanner.vue';
 import AppLogoIcon from '@/components/branding/AppLogoIcon.vue';
 import AppearanceMenu from '@/components/general/AppearanceMenu.vue';
 
@@ -84,6 +85,8 @@ const page = usePage();
     </VAppBar>
 
     <VMain id="main">
+      <ImpersonationBanner />
+
       <slot />
     </VMain>
   </VApp>

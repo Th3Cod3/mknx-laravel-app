@@ -4,6 +4,7 @@ import { ref, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { useDisplay } from 'vuetify';
 
+import ImpersonationBanner from '@/components/auth/ImpersonationBanner.vue';
 import AppLogoIcon from '@/components/branding/AppLogoIcon.vue';
 import AppearanceMenu from '@/components/general/AppearanceMenu.vue';
 import Toaster from '@/components/general/Toaster.vue';
@@ -116,6 +117,8 @@ function closeMobileDrawer() {
     </VAppBar>
 
     <VMain class="min-w-0 overflow-x-clip">
+      <ImpersonationBanner />
+
       <slot />
     </VMain>
 

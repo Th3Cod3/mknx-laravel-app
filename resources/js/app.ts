@@ -23,6 +23,8 @@ void createInertiaApp({
     switch (true) {
       case name === 'Welcome' || name === 'Pending':
         return PublicLayout;
+      case name === 'auth/Impersonation':
+        return AppLayout;
       case name.startsWith('auth/'):
         return FocusLayout;
       case name.startsWith('settings/'):

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Auth\ImpersonationService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -42,6 +43,7 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
                 'permissions' => $request->user()?->getAllPermissions()->pluck('name')->values()->all() ?? [],
                 'roles' => $request->user()?->getRoleNames()->values()->all() ?? [],
+                'impersonating' => $request->session()->has(ImpersonationService::SESSION_KEY),
             ],
             'features' => [
                 'passkeys' => (bool) config('features.passkeys'),

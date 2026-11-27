@@ -3,8 +3,10 @@
 namespace App\Models\Members;
 
 use App\Models\User;
+use Database\Factories\Members\PersonFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -13,6 +15,9 @@ use Spatie\Activitylog\Support\LogOptions;
 
 class Person extends Model
 {
+    /** @use HasFactory<PersonFactory> */
+    use HasFactory;
+
     use HasUuids;
     use LogsActivity;
 

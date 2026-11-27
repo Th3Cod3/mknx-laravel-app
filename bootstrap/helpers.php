@@ -32,7 +32,7 @@ function trans_fb(string $key, string $fallback, array $replace = [], ?string $l
 function requiredAuthUser(): User
 {
     $user = Auth::user();
-    assert($user instanceof User, 'User must be authenticated');
+    abort_unless($user instanceof User, 401);
 
     return $user;
 }
