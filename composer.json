@@ -95,7 +95,7 @@
     ],
     "test": [
       "@php artisan config:clear --ansi",
-      "@lint:check",
+      "@format:check",
       "@types:check",
       "@php artisan test"
     ],

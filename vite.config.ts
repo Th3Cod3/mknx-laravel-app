@@ -108,6 +108,31 @@ export default defineConfig(({ mode }) => {
       sortImports: true,
       singleAttributePerLine: false,
       htmlWhitespaceSensitivity: 'css',
+      overrides: [
+        {
+          files: ['resources/js/**/*.vue'],
+          options: {
+            sortImports: {
+              customGroups: [
+                { groupName: 'vue', elementNamePattern: ['vue'] },
+                { groupName: 'components', elementNamePattern: ['@/components/**', '@/layouts/**'] },
+                { groupName: 'enums', elementNamePattern: ['@/enums/**'] },
+                { groupName: 'composables', elementNamePattern: ['@/composables/**'] },
+              ],
+              groups: [
+                'vue',
+                ['value-builtin', 'value-external', 'type-external'],
+                'components',
+                'enums',
+                'composables',
+                ['value-internal', 'type-internal', 'type-import'],
+                ['value-parent', 'value-sibling', 'value-index', 'type-parent', 'type-sibling', 'type-index'],
+                'unknown',
+              ],
+            },
+          },
+        },
+      ],
       ignorePatterns: [
         '.ai/**',
         'docs/**',
