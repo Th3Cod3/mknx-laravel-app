@@ -14,13 +14,16 @@ import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { initializeGates, vueGatesPlugin } from '@/lib/gates';
 import { vuetify } from '@/lib/vuetify';
+import type { Auth } from '@/types/auth';
 
 const appName = import.meta.env.VITE_APP_NAME || 'MKNX Jiu-Jitsu';
 
 void createInertiaApp({
   title: (title) => (title ? `${title} - ${appName}` : appName),
-  layout: (name) => {
+  layout: (name, page) => {
     switch (true) {
+      case name === 'memberships/Membership' || name === 'memberships/MembershipOptions':
+        return (page.props.auth as Auth).user ? AppLayout : PublicLayout;
       case name === 'Welcome' || name === 'Pending':
         return PublicLayout;
       case name === 'auth/Impersonation':

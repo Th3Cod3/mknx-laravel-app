@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\ImpersonationController;
 use App\Http\Controllers\Development\ThemePreviewController;
+use App\Http\Controllers\Memberships\MembershipController;
 use App\Http\Controllers\Memberships\PlanController;
 use App\Http\Controllers\PublicSite\PublicPageController;
 use Illuminate\Support\Facades\Route;
@@ -13,7 +14,7 @@ Route::controller(PublicPageController::class)->group(function () {
     Route::get('schedule', 'schedule')->name('schedule');
 });
 
-Route::inertia('membership', 'Pending', ['title' => 'Memberships'])->name('membership');
+Route::get('membership', [MembershipController::class, 'index'])->name('membership');
 
 Route::delete('impersonation', [ImpersonationController::class, 'destroy'])->middleware('auth')->name('impersonation.destroy');
 
