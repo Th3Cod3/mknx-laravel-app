@@ -2,17 +2,22 @@
 
 namespace App\Providers;
 
+use App\Models\Auth\Passkey;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Laravel\Passkeys\Passkeys;
 
 class AppServiceProvider extends ServiceProvider
 {
     /** Register any application services. */
-    public function register(): void {}
+    public function register(): void
+    {
+        Passkeys::usePasskeyModel(Passkey::class);
+    }
 
     /** Bootstrap any application services. */
     public function boot(): void
