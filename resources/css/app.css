@@ -1,3 +1,5 @@
+@layer base, tailwind-theme, tailwind-utilities;
+
 @import 'tailwindcss/theme' layer(tailwind-theme);
 @import 'tailwindcss/utilities' layer(tailwind-utilities);
 
@@ -27,6 +29,12 @@
   --color-brand-sand: #e8dbc4;
 }
 
+@layer base {
+  :where(a:not(.v-btn, .v-list-item)) {
+    color: rgb(var(--v-theme-primary));
+  }
+}
+
 /* Vuetify color props use bg-* classes; pair their backgrounds with theme-aware text colors. */
 @layer tailwind-utilities {
   .bg-primary {
@@ -39,6 +47,27 @@
 
   .bg-error {
     color: rgb(var(--v-theme-on-error));
+  }
+
+  .bg-success {
+    color: rgb(var(--v-theme-on-success));
+  }
+
+  .bg-warning {
+    color: rgb(var(--v-theme-on-warning));
+  }
+
+  .bg-info {
+    color: rgb(var(--v-theme-on-info));
+  }
+
+  .v-theme--light.text-secondary:is(
+      .v-alert--variant-tonal,
+      .v-alert--variant-outlined,
+      .v-alert--variant-text,
+      .v-alert--variant-plain
+    ) {
+    color: rgb(var(--v-theme-on-secondary));
   }
 }
 
