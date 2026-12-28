@@ -21,13 +21,18 @@ Run host scripts that invoke Compose themselves from the host. Leave existing se
 Examples for a focused test, static analysis and IDE metadata generation:
 
 ```bash
-docker compose exec -T web php artisan test --compact --no-interaction tests/Feature/Http/Controllers/Memberships/PlanController/IndexTest.php
+docker compose exec -T web vendor/bin/pest --compact tests/Feature/Http/Controllers/Memberships/PlanController/IndexTest.php
 docker compose exec -T web composer types:check
 docker compose exec -T web composer ide
 ```
 
 Follow the [testing rules](testing.md) for database isolation. Generate metadata only against a schema matching
 the checkout. The project directory is mounted into `web`, so formatters and generators can modify host files.
+
+Keep local test settings in the ignored `.env.testing`. `setup_worktree.sh` creates it with in-memory SQLite
+and array cache and sessions. Avoid setting test drivers in Compose: container variables take precedence
+over Laravel's environment files. For an older container that still exports file drivers, run tests with
+`docker compose exec -T web env -u CACHE_STORE -u SESSION_DRIVER vendor/bin/pest --compact` and the test path.
 
 ## Database setup
 
@@ -45,10 +50,15 @@ review its effects before running it on an existing database. Never reset a shar
 
 ## Browser tests
 
-When browser verification is requested, check that `tests/Browser` contains the target tests and that `web`
-uses the image built from `.docker/web.Dockerfile`. The base image may lack Chromium or PHP sockets. Check
-the Compose build configuration before rebuilding. Keep Playwright versions aligned in `package.json` and
-`.docker/web.Dockerfile`.
+Check that `tests/Browser` contains the target tests. The shared `th3cod3/php-laravel:latest` image built
+in RSI supplies PHP sockets and Chromium. Keep `package.json` and `pnpm-lock.yaml` aligned with the exact
+Playwright version used to install Chromium in that image. After an image change, verify the running service:
+
+```bash
+docker compose exec -T web php -r 'exit(extension_loaded("sockets") ? 0 : 1);'
+docker compose exec -T web pnpm exec playwright --version
+docker compose exec -T web node -e 'require("playwright").chromium.launch().then(browser => browser.close())'
+```
 
 For browser verification that needs fresh assets, build them before running the browser suite:
 

@@ -261,7 +261,8 @@ prepare_environment() {
 
     # Match phpunit.xml: tests use an isolated in-memory SQLite database.
     create_env_file .env .env.testing \
-        APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= DB_SOCKET=
+        APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= DB_SOCKET= \
+        CACHE_STORE=array SESSION_DRIVER=array
 }
 
 run_web_setup() {

@@ -14,8 +14,6 @@ services:
       - ${HTTP_PORT:-80}:80
       - ${HMR_PORT:-7000}:${HMR_PORT:-7000}
     command: bash -c "service apache2 start && tail -f /dev/stderr"
-    environment:
-      DUSK_DRIVER_URL: http://chrome:4444/wd/hub
     depends_on:
       - db
 
