@@ -8,7 +8,7 @@ use Inertia\Response;
 
 class ThemePreviewController extends Controller
 {
-    public function __invoke(): Response
+    public function show(): Response
     {
         return Inertia::render('development/ThemePreview');
     }

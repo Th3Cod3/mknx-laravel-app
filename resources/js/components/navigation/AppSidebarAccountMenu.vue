@@ -4,11 +4,15 @@ import { computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { VListItem } from 'vuetify/components';
 
+import AppearanceMenuOptions from '@/components/general/AppearanceMenuOptions.vue';
+
 import { logout } from '@/wayfinder/routes';
+import { theme as themePreview } from '@/wayfinder/routes/development';
 import { edit as profile } from '@/wayfinder/routes/profile';
 import { edit as security } from '@/wayfinder/routes/security';
 
 const page = usePage();
+const canPreviewTheme = computed(() => page.props.auth.roles.some((role) => role === 'admin' || role === 'developer'));
 const memberName = computed(() => {
   const person = page.props.auth.user?.person;
   return [person?.first_name, person?.last_name].filter(Boolean).join(' ') || 'Your account';
@@ -58,6 +62,45 @@ function handleLogout() {
           color="primary"
           :active="page.url.startsWith(security.url())"
         />
+
+        <VMenu submenu>
+          <template #activator="{ props }">
+            <VListItem
+              v-bind="props"
+              title="Tools"
+              prepend-icon="mdi-tune-variant"
+              append-icon="mdi-chevron-right"
+              role="button"
+              link
+            />
+          </template>
+
+          <VList role="menu" aria-label="Tools" class="min-w-52">
+            <div role="group" aria-label="Theme">
+              <VListSubheader>Theme</VListSubheader>
+
+              <AppearanceMenuOptions />
+            </div>
+
+            <template v-if="canPreviewTheme">
+              <VDivider />
+
+              <div role="group" aria-label="Developer tools">
+                <VListSubheader>Developer tools</VListSubheader>
+
+                <Link
+                  :as="VListItem"
+                  :href="themePreview()"
+                  title="Theme preview"
+                  prepend-icon="mdi-palette-outline"
+                  color="primary"
+                  role="menuitem"
+                  :active="page.url.startsWith(themePreview.url())"
+                />
+              </div>
+            </template>
+          </VList>
+        </VMenu>
 
         <VDivider />
 

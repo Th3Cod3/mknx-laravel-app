@@ -6,13 +6,11 @@ import { VListItem } from 'vuetify/components';
 
 import { dashboard } from '@/wayfinder/routes';
 import { membership } from '@/wayfinder/routes';
-import { theme as themePreview } from '@/wayfinder/routes/development';
 import { index as impersonation } from '@/wayfinder/routes/impersonation';
 import { index as plans } from '@/wayfinder/routes/plans';
 
 const page = usePage();
 const canManagePlans = computed(() => page.props.auth.permissions.includes('plan.list'));
-const canPreviewTheme = computed(() => page.props.auth.roles.some((role) => ['admin', 'developer'].includes(role)));
 const canImpersonate = computed(() => page.props.auth.roles.includes('admin') && !page.props.auth.impersonating);
 </script>
 
@@ -45,15 +43,6 @@ const canImpersonate = computed(() => page.props.auth.roles.includes('admin') &&
       :active="page.url.startsWith(plans.url())"
     />
 
-    <Link
-      v-if="canPreviewTheme"
-      :as="VListItem"
-      :href="themePreview()"
-      title="Theme preview"
-      prepend-icon="mdi-palette-outline"
-      color="primary"
-      :active="page.url.startsWith(themePreview.url())"
-    />
     <Link
       v-if="canImpersonate"
       :as="VListItem"

@@ -1,41 +1,42 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-import { useAppearance } from '@/composables/useAppearance';
+import AppearanceMenuOptions from '@/components/general/AppearanceMenuOptions.vue';
 
-const appearanceOptions = [
-  { value: 'light', label: 'Light', icon: 'mdi-weather-sunny' },
-  { value: 'dark', label: 'Dark', icon: 'mdi-weather-night' },
-  { value: 'system', label: 'System', icon: 'mdi-monitor' },
-] as const;
+import { appearanceOptions, useAppearance } from '@/composables/useAppearance';
 
-const { appearance, updateAppearance } = useAppearance();
+defineProps<{
+  submenu?: boolean;
+}>();
 
-const selectedIcon = computed(
-  () => appearanceOptions.find(({ value }) => value === appearance.value)?.icon ?? 'mdi-monitor'
+const { appearance } = useAppearance();
+
+const selectedLabel = computed(
+  () => appearanceOptions.find(({ value }) => value === appearance.value)?.label ?? 'System'
 );
 </script>
 
 <template>
-  <VMenu location="bottom end">
+  <VMenu :submenu="submenu" :location="submenu ? undefined : 'top end'">
     <template #activator="{ props }">
-      <VBtn v-bind="props" variant="flat" icon :aria-label="`Theme: ${appearance}. Choose appearance`">
-        <VIcon :icon="selectedIcon" />
+      <VListItem
+        v-if="submenu"
+        v-bind="props"
+        title="Theme"
+        :subtitle="selectedLabel"
+        prepend-icon="mdi-palette-outline"
+        append-icon="mdi-chevron-right"
+        role="button"
+        link
+      />
+
+      <VBtn v-else v-bind="props" variant="text" append-icon="mdi-chevron-down" class="tracking-normal normal-case">
+        Theme: {{ selectedLabel }}
       </VBtn>
     </template>
 
-    <VList aria-label="Theme" class="min-w-40">
-      <VListItem
-        v-for="{ value, label, icon } in appearanceOptions"
-        :key="value"
-        :title="label"
-        :active="appearance === value"
-        @click="updateAppearance(value)"
-      >
-        <template #prepend>
-          <VIcon :icon="icon" />
-        </template>
-      </VListItem>
+    <VList role="menu" aria-label="Theme" class="min-w-40">
+      <AppearanceMenuOptions />
     </VList>
   </VMenu>
 </template>

@@ -21,11 +21,7 @@ withDefaults(
 <template>
   <VApp>
     <VMain class="relative flex items-center justify-center bg-muted p-6 text-foreground md:p-10">
-      <div class="absolute top-4 right-4 z-10">
-        <AppearanceMenu />
-      </div>
-
-      <VContainer :max-width="maxWidth" class="pa-0">
+      <VContainer :max-width="maxWidth" class="p-0">
         <ImpersonationBanner />
 
         <Link :href="home()" aria-label="Home" class="mx-auto flex w-fit">
@@ -33,6 +29,10 @@ withDefaults(
         </Link>
 
         <slot />
+
+        <div class="mt-4 flex justify-center">
+          <AppearanceMenu />
+        </div>
       </VContainer>
     </VMain>
 

@@ -23,7 +23,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::resource('admin/impersonation', ImpersonationController::class)->only(['index', 'store']);
 
-    Route::get('development/theme', ThemePreviewController::class)
+    Route::get('development/theme', [ThemePreviewController::class, 'show'])
         ->middleware(RoleMiddleware::using('admin|developer'))->name('development.theme');
 
     Route::prefix('staff')->group(function () {

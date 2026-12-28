@@ -6,6 +6,12 @@ import type { Appearance, ResolvedAppearance } from '@/types';
 
 export type { Appearance, ResolvedAppearance };
 
+export const appearanceOptions = [
+  { value: 'light', label: 'Light', icon: 'mdi-weather-sunny' },
+  { value: 'dark', label: 'Dark', icon: 'mdi-weather-night' },
+  { value: 'system', label: 'System', icon: 'mdi-monitor' },
+] as const;
+
 export type UseAppearanceReturn = {
   appearance: Ref<Appearance>;
   resolvedAppearance: ComputedRef<ResolvedAppearance>;

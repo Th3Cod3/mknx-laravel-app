@@ -6,13 +6,12 @@ import { useDisplay } from 'vuetify';
 
 import ImpersonationBanner from '@/components/auth/ImpersonationBanner.vue';
 import AppLogoIcon from '@/components/branding/AppLogoIcon.vue';
-import AppearanceMenu from '@/components/general/AppearanceMenu.vue';
 import Toaster from '@/components/general/Toaster.vue';
 import AppSidebarAccountMenu from '@/components/navigation/AppSidebarAccountMenu.vue';
 import AppSidebarNavigation from '@/components/navigation/AppSidebarNavigation.vue';
 
-import { home } from '@/wayfinder/routes';
 import type { BreadcrumbItem } from '@/types';
+import { home } from '@/wayfinder/routes';
 
 withDefaults(
   defineProps<{
@@ -110,10 +109,6 @@ function closeMobileDrawer() {
       </VBreadcrumbs>
 
       <span v-else class="font-semibold">Dashboard</span>
-
-      <VSpacer />
-
-      <AppearanceMenu />
     </VAppBar>
 
     <VMain class="min-w-0 overflow-x-clip">

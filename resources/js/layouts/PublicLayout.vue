@@ -77,10 +77,12 @@ const page = usePage();
 
               <Link :as="VBtn" :href="register()" variant="text" rounded="lg" color="primary" block>Register</Link>
             </template>
+
+            <VDivider class="my-2" />
+
+            <AppearanceMenu submenu />
           </VList>
         </VMenu>
-
-        <AppearanceMenu />
       </VContainer>
     </VAppBar>
 
@@ -89,5 +91,23 @@ const page = usePage();
 
       <slot />
     </VMain>
+
+    <footer class="bg-brand-ink py-6 text-brand-cream">
+      <VContainer
+        class="flex max-w-6xl flex-col items-center gap-3 px-5 text-center text-sm md:flex-row md:justify-between md:px-6 md:text-left"
+      >
+        <div class="grid gap-1">
+          <span class="font-bold tracking-wider uppercase">MKNX Jiu-Jitsu</span>
+
+          <span class="opacity-70">Brazilian Jiu-Jitsu · The Hague city centre</span>
+        </div>
+
+        <span class="opacity-70">© {{ new Date().getFullYear() }} MKNX Jiu-Jitsu</span>
+
+        <div class="hidden md:block">
+          <AppearanceMenu />
+        </div>
+      </VContainer>
+    </footer>
   </VApp>
 </template>
