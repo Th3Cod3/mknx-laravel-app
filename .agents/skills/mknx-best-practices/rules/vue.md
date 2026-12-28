@@ -24,7 +24,7 @@ Inside the script tag of Vue we follow these guidelines:
 - Use TypeScript types for type annotations instead of JSDoc.
 - Destructure only the props used in `<script setup>`. Props used only in the template can be referenced directly without destructuring.
 - Write each prop on its own line in type-based `defineProps<{ ... }>()` declarations. For inline object types, write each object property on its own line, including nested object properties. When using runtime object declarations, write each prop option (`type`, `required`, `default`, etc.) on its own line.
-- Use generated Wayfinder route helpers from `@/routes` or `@/actions` instead of constructing application paths by hand.
+- Use generated Wayfinder helpers from `@/wayfinder/routes/` or `@/wayfinder/App/Http/Controllers/` and import generated types from `@/wayfinder/types`.
 - Wrap lifecycle callbacks in a function (`onMounted(() => { loadData(); })`) rather than passing a function reference.
 - Always use braces and separate lines for `if` bodies; prefer `if`/`else` over long or nested ternaries.
 - Keep reusable display formatters in a shared utility module under `resources/js/lib/` rather than duplicating them in components.

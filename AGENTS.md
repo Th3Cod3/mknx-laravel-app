@@ -26,64 +26,17 @@ If a conflict is still unclear, state it explicitly and use the safest non-destr
 ## 3) Project Overview
 
 - **Backend**: Laravel 13 (PHP 8.5) — APIs, Jobs/Queues, Policies, Resources.
-- **Frontend**: Vue 3 + Vuetify 4 + Pinia — SPA, API-driven, responsive.
+- **Frontend**: Vue 3, TypeScript, Inertia 3 and Vuetify 4.
 
-## 4) Repository Layout & Naming
+## 4) Project guidance
 
-Mirror Laravel responsibilities per domain.
-
-### 4.1 Backend
-
-```text
-app/
-  Models/
-    {domain}/{ModelName}.php
-    {domain}/Policies/{ModelName}Policy.php
-    {domain}/Observers/{ModelName}Observer.php
-  Http/
-    Controllers/{domain}/{ModelName}Controller.php
-    Requests/{domain}/{Action}{ModelName}Request.php
-    Resources/{domain}/{ModelName}Resource.php
-  Console/Commands/{domain}/{Verb}{Task}.php
-  Services/{domain}/{ServiceName}.php
-  Actions/{domain}/{ActionName}.php
-
-routes/
-  v1/{domain}.php
-  auth/{domain}.php
-
-database/
-  migrations/
-  seeders/
-```
-
-- **Model**: singular `StudlyCase` (example: `Vehicle`)
-- **Controller**: `{ModelName}Controller`
-- **Request**: `{Action}{ModelName}Request` (`Store|Update|BulkUpdate|Import`)
-- **Resource**: `{ModelName}Resource` or `{ModelName}SimpleResource`
-
-### 4.2 Frontend
-
-> The folder is `components`.
-
-```text
-resources/js/
-  components/
-    cards/{domain}/{Name}Card.vue
-    forms/{domain}/{Name}Form.vue
-    general/{Name}.vue
-    layouts/{Name}.vue
-    modals/{domain}/{Name}Modal.vue
-    pages/{domain}/{PageName}.vue
-    tables/{domain}/{Name}Table.vue
-  composables/{domain}/use{Name}.js
-  stores/{domain}/{name}Store.js
-```
-
-- Use `PascalCase` component names (example: `VehicleTable.vue`).
-- Keep shared API logic in composables/stores.
-- Follow [Vue frontend guidelines](docs/programming/guidelines/vue.md) for page composition, Vuetify-first components,
-  and shared theme tokens.
+- Before planning or editing, read the [path map](.ai/rules/index.md) and matching rules. Search
+  `.agents/skills/mknx-best-practices/rules/` for additional guidance on the affected behavior.
+- For implementation and review, use [MKNX best practices](.agents/skills/mknx-best-practices/SKILL.md)
+  alongside relevant framework skills.
+- For staging, reviewing a proposed commit or acting on approval, use
+  [staged commit review](.agents/skills/staged-commit-review/SKILL.md).
+- Before running project commands, follow the [Docker rules](.agents/skills/mknx-best-practices/rules/docker.md).
 
 ---
 
@@ -186,8 +139,8 @@ Use Laravel policy methods:
 
 ### 7.1 Permission
 
-- After changing `/config/permissions.php`, run:
-  - `docker compose exec web php artisan user:update-permissions`
+- After changing `/config/permissions.php`, follow the
+  [permission synchronization instructions](.agents/skills/mknx-best-practices/rules/docker.md#database-setup).
 
 ---
 
@@ -202,9 +155,8 @@ Use Laravel policy methods:
 
 ## 9) Testing Guidelines
 
-- Follow `docs/programming/guidelines/testing.md`.
+- Follow the [testing guidelines](.agents/skills/mknx-best-practices/rules/testing.md).
 - Permission tests must cover both permission grants and manageability scope constraints.
-- Run project commands through Docker Compose `web`, for example: `docker compose exec web php artisan test`.
 
 ---
 
@@ -219,7 +171,8 @@ Use Laravel policy methods:
 
 ## 13) Documentation Audience Split
 
-Documentation is at `/docs`
+See [documentation ownership](.agents/skills/mknx-best-practices/rules/documentation.md) for where to maintain
+project rules, examples and operational documentation.
 
 ===
 

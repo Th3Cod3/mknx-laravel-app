@@ -13,10 +13,9 @@ We use the following structure for commit messages:
 **Example:**
 
 ```gitcommit
-feat(user): add vehicle export API endpoint
+feat(memberships): add plan management
 
-Implements a new `/api/v1/user/export` endpoint for CSV export.
-Includes validation and pagination.
+Allow staff with the required permissions to create and update membership plans.
 
 Closes #123
 ```
@@ -59,4 +58,4 @@ We also have some technical scopes that are not tied to a specific domain:
 - `config`
 - `i18n`
 
-We can also combine a domain and technical scope, e.g., `leason-api`, `user-ui`.
+We can also combine a domain and technical scope, e.g., `memberships-api`, `user-ui`.

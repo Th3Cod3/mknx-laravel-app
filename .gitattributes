@@ -8,4 +8,5 @@
 
 CHANGELOG.md export-ignore
 README.md export-ignore
+.agents/references/README.md -export-ignore
 .github/workflows/browser-tests.yml export-ignore

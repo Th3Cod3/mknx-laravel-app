@@ -12,5 +12,4 @@ still needs validation.
 | [Implementation plan](implementation-plan.md)              | Discovery, billing continuity, milestones, and release gates.                                            |
 
 Start with the legacy audit before deciding how to link existing subscriptions to members or replacing the checkout
-flow. The untracked programming patterns under `docs/programming/patterns/` are separate draft guidance and are not
-product requirements.
+flow. For implementation standards and examples, see the [technical index](../../.agents/references/README.md).

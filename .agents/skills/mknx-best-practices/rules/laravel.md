@@ -17,17 +17,38 @@
 For example:
 
 ```php
-User::where('id', $comparisonId)->update(['status' => 'failed']);
+User::query()->where('id', $userId)->firstOrFail();
 ```
 
 The explicit field makes it clear which identifier the code reads or updates.
+
+## Authenticated users
+
+- Use `requiredAuthUser()` from `bootstrap/helpers.php` to retrieve the authenticated `App\Models\User` in controllers and
+  Form Requests for endpoints protected by `auth` middleware, and in actions/services called by those endpoints. Verify the
+  endpoint's middleware before replacing nullable user access. The helper returns a non-null `User` and aborts with HTTP
+  `401` when no application user is authenticated.
+- Do not repeat `$request->user()` followed by a null check or an `abort_unless` guard. Use the helper directly:
+
+```php
+$user = requiredAuthUser();
+$user = requiredAuthUser()->refresh(); // When fresh model attributes are needed.
+```
+
+- Keep authentication middleware and authorization policies or permission checks in place; the helper supplies the user,
+  while those checks determine what the user may do.
+- Permission and policy checks in protected Form Requests also use `requiredAuthUser()`. If a request needs authentication
+  only, its `authorize()` method can return `true` and rely on the route's `auth` middleware.
+- Keep nullable user access on guest-capable endpoints and middleware shared with public pages, such as checkout-start
+  redirects and Inertia's shared authentication data.
+- Shared helpers are loaded through Composer's `autoload.files`; do not manually include the helper file in application code.
 
 ## Model properties and typing
 
 - Do not maintain `@property`, `@property-read`, or `@property-write` PHPDoc lists on models. Database columns, casts,
   accessors, and relationship methods are the source of truth.
-- Use IDE Helper for IDE autocomplete metadata. Run `docker compose exec web composer ide`; model metadata is generated
-  into the separate, ignored `_ide_helper_models.php` file with `--nowrite`, rather than added to model source files.
+- Use IDE Helper for IDE autocomplete metadata. Follow the [metadata generation instructions](docker.md#development-and-verification).
+  Use `--nowrite` to keep model metadata in the ignored `_ide_helper_models.php` file.
 - Let Larastan infer model properties from migrations, casts, accessors, and relationships. Generated IDE metadata must
   not be required for static analysis to understand model properties.
 - Keep PHPDoc generics that express types PHP cannot declare natively, such as relationship targets, accessor value
@@ -46,6 +67,35 @@ public function purchase(): BelongsTo
 - When Larastan cannot infer a field, check the migration, column name, cast, and relationship definition first. Use
   explicit migration callbacks when an arrow callback prevents schema inference. Do not add property PHPDocs, fake
   casts, raw SQL, or ignored errors just to suppress the finding.
+
+## Relationship query callbacks
+
+- When relationship inference fails in `whereHas`, `whereDoesntHave`, their `orWhere...` variants or
+  `whereHasMorph`, use a regular `function` closure to scope the type hint to the inner query.
+- Type the callback parameter as `Illuminate\Database\Eloquent\Builder`. Declare the related model with
+  `/** @var Builder<RelatedModel> $query */` inside the closure, immediately before using the builder.
+- Use `@param` for named function and method parameters.
+- Use the model queried by the relationship, not the outer query's model. For example, a user's `roles` callback uses
+  `Builder<Role>`, while their `person` callback uses `Builder<Person>`.
+- Declare a native return type. Use `void` when the callback only modifies the query, as in this example:
+
+```php
+use App\Models\Auth\Role;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+
+User::query()->whereDoesntHave(
+    'roles',
+    function (Builder $query): void {
+        /** @var Builder<Role> $query */
+        $query->whereIn('name', ['admin', 'developer']);
+    },
+);
+```
+
+- Keep relationship typing local to the callback and match its actual related model. This scoped builder annotation is
+  permitted for relationship inference; do not use it to hide an incorrect model or invalid query, or add model-property
+  annotations or ignored errors to force inference.
 
 ## Fillable attributes and casts
 
@@ -86,7 +136,7 @@ protected $fillable = [
 
 ## Verification
 
-- Run project commands through Docker Compose `web`. Format changed PHP files with `composer format` and check the
+- Follow the [project command rules](docker.md). Format changed PHP files with `composer format` and check the
   affected code with Larastan through `composer types:check` or a focused PHPStan invocation.
 - Generate IDE metadata and route helpers against a schema matching the current migrations. Do not reset an existing
   database merely to generate metadata; an isolated fresh database can be used instead.
