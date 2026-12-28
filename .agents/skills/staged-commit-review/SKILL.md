@@ -34,8 +34,22 @@ Before regrouping a nonempty index, record the base HEAD and `git write-tree` ID
 - Record worktree, branch, HEAD and `git write-tree` before review. Inspect `git diff --cached` and use `git show :path` for exact contents and line numbers. Check correctness, failure handling, regressions, missing dependencies, data integrity, rollback and test coverage. Verify that the change works with the staged versions of its dependencies.
 - Check security and privacy: input validation, authorization, trust boundaries, privileges, secrets, sensitive logs, exposed services and destructive operations. Distinguish introduced risks from pre-existing configuration. For dependency changes, check the staged lockfiles with the applicable audit tools. Identify unavailable checks and avoid claims of complete security.
 - Compare docs with staged behavior: prerequisites, commands, arguments, defaults, errors, side effects, safety guidance and links. Separate historical observations from verified facts. Report gaps; edit only when authorized.
-- Run `git diff --cached --check` and focused tests or static checks. Use disposable data. When working files differ, test an isolated `git archive <tree>` export with dependencies appropriate to that snapshot. Account for export exclusions. Keep formatters and generated files away from unrelated edits. Label working-tree-only checks and missing tools explicitly.
+- Run `git diff --cached --check` and focused tests or static checks. Use disposable data. When working files differ, test the full staged snapshot below with matching dependencies. Keep formatters and generated files away from unrelated edits. Label working-tree-only checks and missing tools explicitly.
 - Recheck the recorded identifiers and diff after checks. If the selection changed, review the new diff before presenting it. Do not silently restore a previous selection.
+
+### Export the full staged snapshot
+
+`git archive` honors `export-ignore` and omits tests and project guidance. Use it to verify release contents.
+For review, run these commands from the worktree root with `tree` set to the recorded `git write-tree` ID:
+
+```bash
+snapshot=$(mktemp -d) || exit 1
+GIT_INDEX_FILE="$snapshot/index" git read-tree "${tree:?Set the reviewed tree ID}" || exit 1
+GIT_INDEX_FILE="$snapshot/index" git checkout-index --all --prefix="$snapshot/source/" || exit 1
+```
+
+Run checks in `$snapshot/source` with an isolated test configuration. Remove the temporary directory afterward.
+Keep `GIT_INDEX_FILE` scoped to the two commands so later Git operations use the real index.
 
 ## Present and wait
 

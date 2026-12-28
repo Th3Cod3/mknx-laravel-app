@@ -6,7 +6,17 @@
 *.md diff=markdown
 *.php diff=php
 
-CHANGELOG.md export-ignore
-README.md export-ignore
-.agents/references/README.md -export-ignore
-.github/workflows/browser-tests.yml export-ignore
+# Project documentation and agent guidance
+/CHANGELOG.md export-ignore
+/README.md export-ignore
+/docs export-ignore
+/AGENTS.md export-ignore
+/.agents export-ignore
+/.ai export-ignore
+
+# Development tooling and tests
+/.github export-ignore
+/.vscode export-ignore
+/tests export-ignore
+/phpunit.xml export-ignore
+/phpstan.neon export-ignore
