@@ -31,6 +31,12 @@ class PermissionsSeeder extends Seeder
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 
+    /**
+     * @param array<array-key, mixed> $permissions
+     * @param list<string> $result
+     *
+     * @return list<string>
+     */
     public function getPermissionsRecursively(array $permissions, string $concat = '', array &$result = []): array
     {
         foreach ($permissions as $section => $permission) {

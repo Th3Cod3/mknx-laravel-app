@@ -18,10 +18,16 @@ function role(): object
     };
 }
 
-/** @return string */
+/**
+ * @param array<string, mixed> $replace
+ */
 function trans_fb(string $key, string $fallback, array $replace = [], ?string $locale = null): string
 {
     $trans = __($key, $replace, $locale);
+
+    if (!is_string($trans)) {
+        return $fallback;
+    }
 
     return $trans === $key ? $fallback : $trans;
 }

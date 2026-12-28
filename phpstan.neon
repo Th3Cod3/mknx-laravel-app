@@ -10,8 +10,11 @@ parameters:
   paths:
     - app/
     - bootstrap/app.php
+    - bootstrap/helpers.php
+    - bootstrap/providers.php
     - config/
     - database/
+    - public/index.php
     - routes/
 
   level: 8
