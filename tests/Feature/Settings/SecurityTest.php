@@ -35,7 +35,7 @@ class SecurityTest extends TestCase
                     ->component('settings/Security')
                     ->where('features.passkeys', false)
                     ->where('canManagePasskeys', false)
-                    ->where('passkeys', [])
+                    ->where('passkeys.data', [])
                     ->where('canManageTwoFactor', true)
                     ->where('twoFactorEnabled', false),
             );
@@ -58,10 +58,10 @@ class SecurityTest extends TestCase
                     ->component('settings/Security')
                     ->where('features.passkeys', true)
                     ->where('canManagePasskeys', true)
-                    ->where('passkeys.0.id', $passkey->id)
-                    ->where('passkeys.0.name', 'Personal passkey')
-                    ->missing('passkeys.0.credential')
-                    ->missing('passkeys.0.credential_id'),
+                    ->where('passkeys.data.0.id', $passkey->id)
+                    ->where('passkeys.data.0.name', 'Personal passkey')
+                    ->missing('passkeys.data.0.credential')
+                    ->missing('passkeys.data.0.credential_id'),
             );
     }
 
@@ -98,7 +98,7 @@ class SecurityTest extends TestCase
                 fn (Assert $page) => $page
                     ->component('settings/Security')
                     ->where('canManagePasskeys', false)
-                    ->where('passkeys', [])
+                    ->where('passkeys.data', [])
                     ->where('canManageTwoFactor', false)
                     ->missing('twoFactorEnabled')
                     ->missing('requiresConfirmation'),

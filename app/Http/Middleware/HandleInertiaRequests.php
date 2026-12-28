@@ -38,12 +38,13 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        $user?->loadMissing('person');
 
         return [
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
-                'user' => $user ? (new AuthenticatedUserResource($user->loadMissing('person')))->resolve($request) : null,
+                'user' => $user ? new AuthenticatedUserResource($user) : null,
                 'permissions' => $user?->getAllPermissions()->pluck('name')->values()->all() ?? [],
                 'roles' => $user?->getRoleNames()->values()->all() ?? [],
                 'impersonating' => $request->session()->has(ImpersonationService::SESSION_KEY),

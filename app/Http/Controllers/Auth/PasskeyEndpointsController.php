@@ -7,7 +7,7 @@ use Illuminate\Http\JsonResponse;
 
 class PasskeyEndpointsController extends Controller
 {
-    public function __invoke(): JsonResponse
+    public function show(): JsonResponse
     {
         return response()->json([
             'enroll' => route('security.edit'),

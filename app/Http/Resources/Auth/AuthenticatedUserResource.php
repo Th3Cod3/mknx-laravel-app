@@ -14,6 +14,8 @@ use Illuminate\Http\Resources\MissingValue;
  */
 class AuthenticatedUserResource extends JsonResource
 {
+    public static $wrap;
+
     /**
      * @return array{
      *     id: string,

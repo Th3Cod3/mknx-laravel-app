@@ -20,17 +20,14 @@ class SecurityController extends Controller
     {
         $user = requiredAuthUser();
         $canManagePasskeys = Config::boolean('features.passkeys') && Features::canManagePasskeys();
+        $passkeys = $canManagePasskeys
+            ? $user->passkeys()->select(['id', 'name', 'credential', 'created_at', 'last_used_at'])->latest()->get()
+            : [];
 
         $props = [
             'canManageTwoFactor' => Features::canManageTwoFactorAuthentication(),
             'canManagePasskeys' => $canManagePasskeys,
-            'passkeys' => $canManagePasskeys
-                ? PasskeyResource::collection($user
-                    ->passkeys()
-                    ->select(['id', 'name', 'credential', 'created_at', 'last_used_at'])
-                    ->latest()
-                    ->get())->resolve($request)
-                : [],
+            'passkeys' => PasskeyResource::collection($passkeys),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
         ];
 
@@ -47,7 +44,8 @@ class SecurityController extends Controller
     /** Update the user's password. */
     public function update(PasswordUpdateRequest $request): RedirectResponse
     {
-        requiredAuthUser()->update([
+        $user = requiredAuthUser();
+        $user->update([
             'password' => $request->validated('password'),
         ]);
 

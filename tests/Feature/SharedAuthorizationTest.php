@@ -55,7 +55,7 @@ class SharedAuthorizationTest extends TestCase
     {
         $user = User::factory()->create()->unsetRelation('person');
 
-        $data = (new AuthenticatedUserResource($user))->resolve();
+        $data = (new AuthenticatedUserResource($user))->response()->getData(true);
 
         $this->assertArrayNotHasKey('person', $data);
         $this->assertFalse($user->relationLoaded('person'));

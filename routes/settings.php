@@ -8,7 +8,7 @@ use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function () {
-    Route::get('settings', SettingsController::class);
+    Route::get('settings', [SettingsController::class, 'index']);
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -26,4 +26,4 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('user-password.update');
 });
 
-Route::get('.well-known/passkey-endpoints', PasskeyEndpointsController::class)->name('well-known.passkeys');
+Route::get('.well-known/passkey-endpoints', [PasskeyEndpointsController::class, 'show'])->name('well-known.passkeys');

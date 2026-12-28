@@ -7,7 +7,7 @@ use Illuminate\Http\RedirectResponse;
 
 class SettingsController extends Controller
 {
-    public function __invoke(): RedirectResponse
+    public function index(): RedirectResponse
     {
         return redirect()->route('profile.edit');
     }

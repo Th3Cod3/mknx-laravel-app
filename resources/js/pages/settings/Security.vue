@@ -12,7 +12,8 @@ import { edit } from '@/wayfinder/routes/security';
 
 type Props = {
   passwordRules: string;
-} & ManagePasskeysProps &
+  passkeys: { data: NonNullable<ManagePasskeysProps['passkeys']> };
+} & Omit<ManagePasskeysProps, 'passkeys'> &
   ManageTwoFactorProps;
 
 defineOptions({
@@ -93,6 +94,6 @@ defineProps<Props>();
       :twoFactorEnabled="twoFactorEnabled"
     />
 
-    <ManagePasskeys :canManagePasskeys="canManagePasskeys" :passkeys="passkeys" />
+    <ManagePasskeys :canManagePasskeys="canManagePasskeys" :passkeys="passkeys.data" />
   </div>
 </template>
