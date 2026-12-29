@@ -5,7 +5,7 @@ Follow every matching row. `**` matches zero or more directories; braces list al
 | Paths | Rule |
 | --- | --- |
 | `docker-compose.yml`, `.docker/**` | [Docker rules](../../.agents/skills/mknx-best-practices/rules/docker.md) |
-| `AGENTS.md`, `.agents/**`, `.ai/rules/**`, `docs/**` | [Documentation ownership](../../.agents/skills/mknx-best-practices/rules/documentation.md) |
+| `AGENTS.md`, `.agents/**`, `.ai/rules/**`, `.ai/drafts/**`, `docs/**` | [Documentation ownership](../../.agents/skills/mknx-best-practices/rules/documentation.md) |
 | `app/**/*.php`, `bootstrap/**/*.php`, `config/**/*.php`, `database/**/*.php`, `routes/**/*.php` | [Laravel](../../.agents/skills/mknx-best-practices/rules/laravel.md) |
 | `resources/js/**` | [Vue and Inertia](../../.agents/skills/mknx-best-practices/rules/vue.md) |
 | `tests/**`, `phpunit.xml` | [Testing](../../.agents/skills/mknx-best-practices/rules/testing.md) |
