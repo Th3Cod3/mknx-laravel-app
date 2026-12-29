@@ -20,6 +20,11 @@ class BillingSubscription extends Model
         'provider_subscription_id',
         'status',
         'billing_owner',
+        'provider_amount',
+        'provider_currency',
+        'provider_interval',
+        'provider_next_payment_date',
+        'provider_synced_at',
     ];
 
     public function getActivitylogOptions(): LogOptions
@@ -37,5 +42,14 @@ class BillingSubscription extends Model
     public function purchase(): BelongsTo
     {
         return $this->belongsTo(Purchase::class);
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'provider_amount' => 'decimal:2',
+            'provider_next_payment_date' => 'immutable_date',
+            'provider_synced_at' => 'immutable_datetime',
+        ];
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Models\Members;
 
+use App\Models\Billing\BillingSubscription;
+use App\Models\Memberships\Purchase;
 use App\Models\User;
 use Database\Factories\Members\PersonFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -9,6 +11,8 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -49,6 +53,26 @@ class Person extends Model
         return $this->belongsToMany(self::class, 'guardianships', 'guardian_person_id', 'child_person_id')
             ->using(Guardianship::class)
             ->withTimestamps();
+    }
+
+    /** @return BelongsToMany<Person, $this, Guardianship> */
+    public function guardians(): BelongsToMany
+    {
+        return $this->belongsToMany(self::class, 'guardianships', 'child_person_id', 'guardian_person_id')
+            ->using(Guardianship::class)
+            ->withTimestamps();
+    }
+
+    /** @return HasMany<AccessGrant, $this> */
+    public function accessGrants(): HasMany
+    {
+        return $this->hasMany(AccessGrant::class);
+    }
+
+    /** @return HasManyThrough<BillingSubscription, Purchase, $this> */
+    public function billingSubscriptions(): HasManyThrough
+    {
+        return $this->hasManyThrough(BillingSubscription::class, Purchase::class);
     }
 
     /** @return Attribute<string, never> */

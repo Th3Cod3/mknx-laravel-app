@@ -4,6 +4,7 @@ namespace App\Models\Memberships;
 
 use App\Enums\Billing\Currency;
 use App\Enums\Memberships\PlanKind;
+use App\Models\Billing\BillingSubscription;
 use App\Models\Billing\PaymentReference;
 use App\Models\Members\Person;
 use App\Models\User;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -64,6 +66,12 @@ class Purchase extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(PaymentReference::class);
+    }
+
+    /** @return HasOne<BillingSubscription, $this> */
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(BillingSubscription::class);
     }
 
     protected function casts(): array
