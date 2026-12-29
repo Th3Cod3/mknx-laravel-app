@@ -1,7 +1,7 @@
 # MKNX gym management — proposed domain ER diagrams
 
-These diagrams translate the [product specification](product-specification.md) and
-[implementation plan](implementation-plan.md) into **conceptual design candidates**. They are not the current Laravel
+These diagrams translate the [product specification][product-specification] and
+[implementation plan][implementation-plan] into **conceptual design candidates**. They are not the current Laravel
 database schema, nor a copy of the WordPress or Mollie Forms schema. `users` represents the existing Laravel users table;
 gym-specific entities, fields, and constraints still require design and the live-system audit. Entity names and keys are
 illustrative, not migration instructions.
@@ -298,3 +298,6 @@ resource ID.
 Laravel does not by itself transfer that responsibility from Mollie Forms. Confirmed renewal payments, including those
 without a Laravel purchase, can be linked to the subscription and grant a paid period once. The billing-owner handover,
 if any, remains a separate decision.
+
+[product-specification]: product-specification.md
+[implementation-plan]: implementation-plan.md

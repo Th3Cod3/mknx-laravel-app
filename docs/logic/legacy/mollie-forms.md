@@ -1,6 +1,6 @@
 # Mollie Forms — current billing technical reference
 
-Companion to the [product specification](../product-specification.md) and [WordPress discovery brief](wordpress.md).
+Companion to the [product specification][product-specification] and [WordPress discovery brief][wordpress].
 This file documents the **Mollie Forms integration currently used for payments**. The ERD shows Mollie Forms storage and
 logical links visible in source code; it is not a proposed Laravel schema.
 
@@ -150,3 +150,6 @@ before the last action.
 - Installed Mollie Forms: `wp-content/plugins/mollie-forms/mollie-forms.php`, `classes/MollieForms.php`,
   `classes/Migrator.php`, `classes/Form.php`, `classes/Webhook.php`, `classes/Admin.php` (`classes/` paths relative to
   its plugin directory).
+
+[product-specification]: ../product-specification.md
+[wordpress]: wordpress.md

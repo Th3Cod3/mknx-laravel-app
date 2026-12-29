@@ -8,8 +8,8 @@ track their membership or class credits, and record visits. Staff can manage cla
 This specification describes the intended Laravel product, not the behavior of the live WordPress site. The new Laravel
 project has no member access, class, or attendance records to carry over internally; whether those records exist in
 WordPress remains to be audited. Existing recurring billing runs through WordPress and Mollie Forms; see the
-[legacy site brief](legacy/wordpress.md), [Mollie Forms reference](legacy/mollie-forms.md), and
-[implementation plan](implementation-plan.md).
+[legacy site brief][wordpress], [Mollie Forms reference][mollie-forms], and
+[implementation plan][implementation-plan].
 
 ## People and access
 
@@ -125,3 +125,7 @@ A successful first release lets staff publish a timetable and manage membership 
 and see it on their dashboard, and lets eligible members record class attendance. Staff can find and correct attendance
 records. Existing Mollie subscriptions continue safely in their documented billing flow, and linked legacy access is
 shown only after reconciliation; no member is charged twice for the transition.
+
+[wordpress]: legacy/wordpress.md
+[mollie-forms]: legacy/mollie-forms.md
+[implementation-plan]: implementation-plan.md

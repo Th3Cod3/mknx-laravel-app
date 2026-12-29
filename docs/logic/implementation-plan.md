@@ -1,7 +1,7 @@
 # MKNX implementation and billing transition plan
 
-This is an ordered plan for the [product specification](product-specification.md). The
-[WordPress discovery brief](legacy/wordpress.md) and [Mollie Forms source reference](legacy/mollie-forms.md) describe
+This is an ordered plan for the [product specification][product-specification]. The
+[WordPress discovery brief][wordpress] and [Mollie Forms source reference][mollie-forms] describe
 different levels of evidence. No live production inventory or member matching has been performed; milestones below are
 contingent on the audit.
 
@@ -82,3 +82,7 @@ refunds, member communications, data retention, and reconciliation have been val
 **Release gate:** every active billing stream has a single charge owner, a defined access update path, reviewed
 exceptions, and a tested recovery procedure. Unresolved migration cases remain visible to staff rather than being
 silently assigned to members.
+
+[product-specification]: product-specification.md
+[wordpress]: legacy/wordpress.md
+[mollie-forms]: legacy/mollie-forms.md
