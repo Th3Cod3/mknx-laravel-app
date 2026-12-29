@@ -7,6 +7,8 @@ import { VBtn } from 'vuetify/components';
 import FixedPlanCard from '@/components/cards/memberships/FixedPlanCard.vue';
 import RecurringPlanCard from '@/components/cards/memberships/RecurringPlanCard.vue';
 import StampCardPlanCard from '@/components/cards/memberships/StampCardPlanCard.vue';
+import Heading from '@/components/general/Heading.vue';
+import PageContainer from '@/components/general/PageContainer.vue';
 
 import type { Plan } from '@/types/memberships';
 import { membership } from '@/wayfinder/routes';
@@ -38,21 +40,28 @@ const planCards: Record<string, Component> = {
 <template>
   <Head :title="headings[category]" />
 
-  <VContainer>
-    <Link :as="VBtn" :href="membership()" prepend-icon="mdi-arrow-left" color="primary" variant="text">
-      All access categories
-    </Link>
+  <PageContainer>
+    <div class="grid gap-4">
+      <Link
+        :as="VBtn"
+        :href="membership()"
+        prepend-icon="mdi-arrow-left"
+        color="primary"
+        variant="text"
+        class="justify-self-start"
+      >
+        All access categories
+      </Link>
 
-    <h1 class="mx-0 mt-4 mb-6 text-2xl leading-tight font-normal">{{ headings[category] }}</h1>
+      <Heading :title="headings[category]" />
+    </div>
 
     <VAlert v-if="plans.data.length === 0" type="info" variant="tonal">
       No {{ headings[category].toLowerCase() }} are currently available. Please check back soon.
     </VAlert>
 
-    <VRow v-else>
-      <VCol v-for="plan in plans.data" :key="plan.id" cols="12" md="6">
-        <component :is="planCards[plan.kind.value]" :plan="plan" />
-      </VCol>
-    </VRow>
-  </VContainer>
+    <div v-else class="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+      <component v-for="plan in plans.data" :is="planCards[plan.kind.value]" :key="plan.id" :plan="plan" />
+    </div>
+  </PageContainer>
 </template>

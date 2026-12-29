@@ -6,6 +6,7 @@ import type { Props as ManagePasskeysProps } from '@/components/auth/ManagePassk
 import ManageTwoFactor from '@/components/auth/ManageTwoFactor.vue';
 import type { Props as ManageTwoFactorProps } from '@/components/auth/ManageTwoFactor.vue';
 import PasswordInput from '@/components/forms/auth/PasswordInput.vue';
+import Heading from '@/components/general/Heading.vue';
 
 import SecurityController from '@/wayfinder/App/Http/Controllers/Settings/SecurityController';
 import { edit } from '@/wayfinder/routes/security';
@@ -29,11 +30,7 @@ defineProps<Props>();
   <Head title="Security settings" />
 
   <div class="grid gap-6">
-    <header>
-      <h1 class="text-2xl font-semibold">Security settings</h1>
-
-      <p class="mt-1 text-muted-foreground">Manage how you sign in and protect your account.</p>
-    </header>
+    <Heading title="Security settings" description="Manage how you sign in and protect your account." />
 
     <VCard variant="flat" tag="section" aria-labelledby="update-password-heading">
       <VCardItem prepend-icon="mdi-lock-outline">

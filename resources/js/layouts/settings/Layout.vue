@@ -1,5 +1,9 @@
+<script setup lang="ts">
+import PageContainer from '@/components/general/PageContainer.vue';
+</script>
+
 <template>
-  <VContainer class="max-w-3xl py-6">
+  <PageContainer narrow>
     <slot />
-  </VContainer>
+  </PageContainer>
 </template>

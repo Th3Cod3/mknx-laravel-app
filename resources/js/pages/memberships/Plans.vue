@@ -3,6 +3,8 @@ import { ref } from 'vue';
 
 import { Head } from '@inertiajs/vue3';
 
+import Heading from '@/components/general/Heading.vue';
+import PageContainer from '@/components/general/PageContainer.vue';
 import PlanFormModal from '@/components/modals/memberships/PlanFormModal.vue';
 import PlanTable from '@/components/tables/memberships/PlanTable.vue';
 
@@ -28,14 +30,14 @@ function openPlanForm(plan: Plan | null = null) {
 <template>
   <Head title="Manage memberships & stamp cards" />
 
-  <VContainer class="max-w-6xl py-10">
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <h1 class="text-3xl font-bold">Memberships & stamp cards</h1>
-
-      <VBtn variant="flat" color="secondary" prepend-icon="mdi-plus" @click="openPlanForm()">
-        Add membership or stamp card
-      </VBtn>
-    </div>
+  <PageContainer>
+    <Heading title="Memberships & stamp cards">
+      <template #actions>
+        <VBtn variant="flat" color="secondary" prepend-icon="mdi-plus" @click="openPlanForm()">
+          Add membership or stamp card
+        </VBtn>
+      </template>
+    </Heading>
 
     <VCard variant="flat">
       <PlanTable :plans="plans.data" @edit="openPlanForm" />
@@ -48,5 +50,5 @@ function openPlanForm(plan: Plan | null = null) {
       :audiences="audiences"
       :currencies="currencies"
     />
-  </VContainer>
+  </PageContainer>
 </template>

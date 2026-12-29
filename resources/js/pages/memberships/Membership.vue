@@ -2,6 +2,9 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { VBtn } from 'vuetify/components';
 
+import Heading from '@/components/general/Heading.vue';
+import PageContainer from '@/components/general/PageContainer.vue';
+
 import { membership } from '@/wayfinder/routes';
 
 defineOptions({
@@ -38,12 +41,11 @@ const categories = [
 <template>
   <Head title="Memberships and stamp cards" />
 
-  <VContainer class="max-w-5xl py-12">
-    <h1 class="mb-3 text-3xl font-bold">Choose your access</h1>
-
-    <p class="mb-8">
-      What kind of access are you looking for? Choose a category to explore memberships and stamp cards.
-    </p>
+  <PageContainer>
+    <Heading
+      title="Choose your access"
+      description="What kind of access are you looking for? Choose a category to explore memberships and stamp cards."
+    />
 
     <div class="grid gap-4 md:grid-cols-3">
       <VCard v-for="category in categories" :key="category.key" variant="flat" class="flex flex-col">
@@ -58,5 +60,5 @@ const categories = [
         </VCardActions>
       </VCard>
     </div>
-  </VContainer>
+  </PageContainer>
 </template>

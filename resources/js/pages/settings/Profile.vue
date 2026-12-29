@@ -5,6 +5,7 @@ import { Form, Head, Link, usePage } from '@inertiajs/vue3';
 import { VBtn } from 'vuetify/components';
 
 import DeleteUser from '@/components/auth/DeleteUser.vue';
+import Heading from '@/components/general/Heading.vue';
 
 import ProfileController from '@/wayfinder/App/Http/Controllers/Settings/ProfileController';
 import { edit } from '@/wayfinder/routes/profile';
@@ -24,11 +25,7 @@ const user = computed(() => page.props.auth.user);
   <Head title="Profile settings" />
 
   <div class="grid gap-6">
-    <header>
-      <h1 class="text-2xl font-semibold">Profile settings</h1>
-
-      <p class="mt-1 text-muted-foreground">Manage your profile and account details.</p>
-    </header>
+    <Heading title="Profile settings" description="Manage your profile and account details." />
 
     <VCard variant="flat" tag="section" aria-labelledby="profile-details-heading">
       <VCardItem prepend-icon="mdi-account-outline">

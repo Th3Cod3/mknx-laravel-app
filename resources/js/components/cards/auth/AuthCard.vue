@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Heading from '@/components/general/Heading.vue';
+
 defineProps<{
   title: string;
   description?: string;
@@ -7,10 +9,8 @@ defineProps<{
 
 <template>
   <VCard rounded="xl">
-    <VCardItem class="text-center">
-      <VCardTitle tag="h1" class="ma-0">{{ title }}</VCardTitle>
-
-      <VCardSubtitle v-if="description">{{ description }}</VCardSubtitle>
+    <VCardItem>
+      <Heading :title="title" :description="description" class="text-center" />
     </VCardItem>
 
     <VCardText>
