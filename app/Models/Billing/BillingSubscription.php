@@ -2,6 +2,7 @@
 
 namespace App\Models\Billing;
 
+use App\Enums\Billing\SubscriptionCreationStatus;
 use App\Models\Memberships\Purchase;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,23 @@ class BillingSubscription extends Model
         'provider_interval',
         'provider_next_payment_date',
         'provider_synced_at',
+        'creation_status',
+        'creation_start_date',
+        'creation_started_at',
+        'creation_attempts',
+        'last_attempt_at',
+        'next_retry_at',
+        'errors',
+    ];
+
+    protected $hidden = [
+        'creation_status',
+        'creation_start_date',
+        'creation_started_at',
+        'creation_attempts',
+        'last_attempt_at',
+        'next_retry_at',
+        'errors',
     ];
 
     public function getActivitylogOptions(): LogOptions
@@ -50,6 +68,13 @@ class BillingSubscription extends Model
             'provider_amount' => 'decimal:2',
             'provider_next_payment_date' => 'immutable_date',
             'provider_synced_at' => 'immutable_datetime',
+            'creation_status' => SubscriptionCreationStatus::class,
+            'creation_start_date' => 'immutable_date',
+            'creation_started_at' => 'immutable_datetime',
+            'creation_attempts' => 'integer',
+            'errors' => 'array',
+            'last_attempt_at' => 'immutable_datetime',
+            'next_retry_at' => 'immutable_datetime',
         ];
     }
 }

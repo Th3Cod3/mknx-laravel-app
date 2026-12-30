@@ -116,7 +116,9 @@ against the same instant:
 2. `ends_at` is null or in the future. The end is exclusive.
 3. `remaining_visits` is null or greater than zero. Null means no visit balance limits this grant.
 
-A grant ending at 18:00 is inactive at exactly 18:00. A grant with zero visits is inactive even if it
+New paid grants count the first local date as day one. Store the midnight after the last valid
+date in `Europe/Amsterdam` as a UTC instant. For example, access through 30 June ends on
+30 June at 22:00 UTC. A grant with zero visits is inactive even if it
 has no end date. The scope does not check the nullable `weekly_limit` or attendance history, so an
 active grant alone cannot establish eligibility for a particular class.
 

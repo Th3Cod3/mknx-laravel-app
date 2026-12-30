@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\Auth\ImpersonationController;
+use App\Http\Controllers\Billing\MollieWebhookController;
 use App\Http\Controllers\Development\ThemePreviewController;
 use App\Http\Controllers\Memberships\MembershipController;
 use App\Http\Controllers\Memberships\PlanController;
 use App\Http\Controllers\PublicSite\PublicPageController;
+use App\Http\Middleware\LogMollieWebhook;
 use Illuminate\Support\Facades\Route;
 use Spatie\Permission\Middleware\RoleMiddleware;
 
@@ -15,6 +17,10 @@ Route::controller(PublicPageController::class)->group(function () {
 });
 
 Route::get('membership', [MembershipController::class, 'index'])->name('membership');
+
+Route::post('billing/mollie/webhook', [MollieWebhookController::class, 'handle'])
+    ->middleware([LogMollieWebhook::class, 'throttle:60,1'])
+    ->name('billing.mollie.webhook');
 
 Route::delete('impersonation', [ImpersonationController::class, 'destroy'])->middleware('auth')->name('impersonation.destroy');
 

@@ -7,6 +7,19 @@ membership, the card can be inactive while the membership is still active.
 Start with the person who will train. If a guardian paid for a child's membership, check the child's
 access. The guardian's own membership has no effect on whether the child's grant is active.
 
+## Which days count?
+
+The gym in The Hague uses **Europe/Amsterdam** time. New paid access starts as soon as payment
+is confirmed, unless it extends an existing period. The first local date counts as day one,
+even for an evening purchase. Summer and winter clock changes do not change the number of dates.
+
+A 30-day pass activated on 1 June at 18:00 is valid through **30 June**. It expires at midnight
+as 1 July begins. If the member bought another 30 days in advance, that period runs from 1 July
+through 30 July. Monthly and yearly subscriptions use the corresponding calendar date in the
+next month or year, or its last day if that date does not exist.
+
+Existing grants keep their recorded expiry. A staff adjustment can set a different time.
+
 ## How the application checks a grant
 
 1. **Has it started?** Access becomes active at the exact start time if the other checks pass.
@@ -33,36 +46,34 @@ flowchart TD
     class future,expired,empty stopped
 ```
 
-## Examples at 18:00
+## When one period follows another
 
-A member’s stamp card expires at 18:00 with two visits left. Their membership starts at the same
-instant. At **17:59** the card is still active. At **18:00** only the membership is active.
+A stamp card is valid through 30 June and has two visits left. A membership starts on 1 July.
+The member can use the card on 30 June. From 1 July only the membership is active.
 
 ```mermaid
 gantt
-    accTitle: Training access from 17:00 to 19:00
-    accDescr: At 18:00 the stamp card expires and the membership starts. There is no gap or overlap in access.
-    dateFormat YYYY-MM-DD HH:mm
-    axisFormat %H:%M
-    tickInterval 30minute
+    accTitle: Training access at the end of June
+    accDescr: The stamp card covers the last two days of June and the membership covers the first two days of July.
+    dateFormat YYYY-MM-DD
+    axisFormat %d %b
+    tickInterval 1day
     todayMarker off
 
-    Stamp card active   :card, 2026-06-01 17:00, 2026-06-01 18:00
-    Access check        :milestone, check, 2026-06-01 18:00, 0m
-    Membership active   :membership, 2026-06-01 18:00, 2026-06-01 19:00
+    Stamp card active   :card, 2026-06-29, 2026-07-01
+    Membership active   :membership, 2026-07-01, 2026-07-03
 ```
 
-The chart shows only the hour on either side of the change. The card was already active at 17:00
-and the membership continues after 19:00.
+The chart shows two days on either side of the change.
 
 Here’s how the same check applies to individual grants:
 
-| What the member has | Status at 18:00 | Why |
+| What the member has | Status on 1 July | Why |
 | --- | --- | --- |
 | A membership that starts tomorrow | Inactive | The start time is still ahead. |
-| A membership that starts today at 18:00 with no visit limit | Active | Access starts immediately. |
+| A membership that started at midnight with no visit limit | Active | The first day has begun. |
 | A stamp card valid all day with one visit left | Active | One visit is enough. |
-| A stamp card that ends today at 18:00 with two visits left | Inactive | Unused visits do not extend the expiry time. |
+| A stamp card valid through 30 June with two visits left | Inactive | Unused visits do not extend the expiry date. |
 | A stamp card with no expiry date and zero visits left | Inactive | The member has used every visit. |
 
 ## Does active access mean the member has classes left this week?

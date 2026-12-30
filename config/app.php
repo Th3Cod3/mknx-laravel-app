@@ -67,6 +67,9 @@ return [
 
     'timezone' => 'UTC',
 
+    // Membership dates and Mollie schedules follow the gym's local calendar.
+    'gym_timezone' => 'Europe/Amsterdam',
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

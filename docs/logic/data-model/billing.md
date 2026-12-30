@@ -39,6 +39,13 @@ erDiagram
         string provider_interval "nullable"
         date provider_next_payment_date "nullable"
         timestamp provider_synced_at "nullable"
+        string creation_status "nullable"
+        date creation_start_date "nullable"
+        timestamp creation_started_at "nullable"
+        int creation_attempts "default 0"
+        timestamp last_attempt_at "nullable"
+        timestamp next_retry_at "nullable"
+        json errors "nullable"
     }
     payment_references {
         uuid id PK
@@ -103,6 +110,13 @@ The required `provider_customer_id` is also unique. One billing customer can hav
 | `provider_subscription_id` | Nullable unique string | Mollie's subscription identifier, when known. |
 | `status` | String default `pending` | Subscription state, separate from individual payment outcomes. |
 | `billing_owner` | String default `laravel` | System responsible for managing billing for this subscription. |
+| `creation_status` | Nullable string | Local setup state. Existing and imported rows with `NULL` stay outside recovery. |
+| `creation_start_date` | Nullable date | Original first scheduled charge date, taken from the end of the paid grant. |
+| `creation_started_at` | Nullable timestamp | Time reserved for the first creation request. Retries never reset the replay window. |
+| `creation_attempts` | Unsigned integer default `0` | Creation requests recorded before sending. A crash can leave a counted request that never reached Mollie. Lookups do not count. |
+| `last_attempt_at` | Nullable timestamp | When a worker last claimed setup or recovery. A superseded worker cannot save its result. |
+| `next_retry_at` | Nullable timestamp | Earliest time to claim work again. `NULL` for completed or stopped attempts. |
+| `errors` | Nullable JSON | All recorded setup failures, oldest first. Success preserves the [history][history]. |
 | `provider_amount` | Nullable decimal(10,2) | Last known recurring amount. The model returns a two-decimal string. |
 | `provider_currency` | Nullable char(3) | Currency of that amount, for example `EUR`. |
 | `provider_interval` | Nullable string | Frequency reported by Mollie, for example `1 month`. |
@@ -117,6 +131,54 @@ returns the next payment date and synchronization timestamp as immutable date an
 Read each nullable field independently. A missing amount means the amount is unknown, and a missing next
 payment date alone does not establish cancellation. A single sync timestamp cannot tell you when each
 field was last verified. A scheduled charge does not establish payment or extend access.
+
+The [tracking migration (2026_12_30_030432_add_creation_tracking_to_billing_subscriptions_table.php)][creation-migration] indexes `(creation_status, next_retry_at)` as `subscription_creation_due`.
+`pending` waits for a worker, `creating` reserves a request, and `reconciling` checks the remote outcome.
+`completed` means the subscription is linked. `failed` records a rejection and `requires_review` stops unsafe
+retries. Both leave the paid access grant intact. See [recovery criteria and timing][recovery].
+
+> [!CAUTION]
+>
+> Rolling back the tracking migration removes the attempt history and billing date. Resolve outstanding
+> attempts and preserve their details first. Dropping local columns cannot cancel a Mollie subscription.
+
+### Subscription error history
+
+The first payment buys training access immediately. If Mollie accepts the schedule but Laravel loses
+the response, another request could create a second schedule. The seven tracking fields preserve the
+agreed date, limit retries and let another worker check Mollie before sending anything again.
+
+The model casts `errors` to an array and hides it from serialization. `NULL` means no failure was
+recorded. A worker crash or database outage can leave no entry. For example, after a timeout, a
+failed lookup and a successful recovery, `creation_status` is `completed` and `errors` still contains:
+
+```json
+[
+  {"attempt": 1, "attempted_at": "2027-01-15T12:00:00Z", "operation": "create", "reason": "creation_uncertain"},
+  {"attempt": 2, "attempted_at": "2027-01-15T12:00:15Z", "operation": "reconcile", "reason": "lookup_failed", "http_status": 503}
+]
+```
+
+`attempt` numbers recorded failures across all deliveries for the subscription. Each queued job gets
+up to four attempts. A new delivery or a manual retry can start another set. The 50-minute window
+limits replaying creation requests. A failed lookup can still be retried after that window.
+
+Only creation requests count toward `creation_attempts`. `attempted_at` is the worker's
+claim time in UTC. `operation` identifies the failed step: `create` includes a replay, and `reconcile`
+includes matching an existing schedule. `http_status` is optional and requires an HTTP error response.
+Never store credentials, raw exception messages or request and response bodies here.
+
+| [Reason (SubscriptionCreationError.php)][creation-error] | Meaning |
+| --- | --- |
+| `creation_uncertain` | The request may have succeeded. Check Mollie before replaying. |
+| `lookup_failed` | Laravel could not finish checking existing schedules. |
+| `creation_rejected` | Mollie rejected the first request with HTTP 400 or 422. |
+| `invalid_creation_details` | Required purchase or billing details are missing or inconsistent. |
+| `multiple_matches` | More than one schedule references the purchase. |
+| `subscription_mismatch` | The customer, amount, currency, interval or start date differs. |
+| `no_match_after_replay_window` | No match was found and a replay is no longer safe. |
+| `billing_date_passed` | The original first billing date has passed in The Hague. |
+| `invalid_remote_subscription` | The schedule lacks an ID or its status is neither active nor pending. |
 
 ## Payment references
 
@@ -136,3 +198,7 @@ find the [access grant][access-model] whose `payment_reference_id` matches the p
 [customer-uniqueness-migration]: ../../../database/migrations/2026_10_09_201000_unique_billing_customer_per_user.php
 [mollie-sync-migration]: ../../../database/migrations/2026_12_14_222117_add_mollie_sync_details_to_billing_subscriptions_table.php
 [subscription-model]: ../../../app/Models/Billing/BillingSubscription.php
+[creation-migration]: ../../../database/migrations/2026_12_30_030432_add_creation_tracking_to_billing_subscriptions_table.php
+[recovery]: ../../architecture/payment-workflow.md#recovering-subscription-creation
+[history]: #subscription-error-history
+[creation-error]: ../../../app/Enums/Billing/SubscriptionCreationError.php
