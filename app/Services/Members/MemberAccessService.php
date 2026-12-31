@@ -8,6 +8,7 @@ use App\Models\Members\AccessGrant;
 use App\Models\Memberships\Purchase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
+use LogicException;
 
 class MemberAccessService
 {
@@ -42,9 +43,8 @@ class MemberAccessService
         $end = $starts->copy()->setTimezone(Config::string('app.gym_timezone'))->startOfDay();
 
         return match ($purchase->kind) {
-            PlanKind::Recurring => $purchase->billing_interval === '1 year'
-                ? $end->addYearNoOverflow()
-                : $end->addMonthNoOverflow(),
+            PlanKind::Recurring => $purchase->interval?->endFrom($end)
+                ?? throw new LogicException('A recurring purchase needs a valid billing interval.'),
             default => $end->addDays($purchase->duration_days ?? 0),
         };
     }

@@ -39,7 +39,7 @@ class PlanResource extends JsonResource
             'audience' => $this->audience->toArray(),
             'price' => (string) $this->price,
             'currency' => $this->currency->toArray(),
-            'billing_interval' => $this->billing_interval,
+            'billing_interval' => $this->billing_interval === null ? null : (string) $this->billing_interval,
             'duration_days' => $this->duration_days === null ? null : (int) $this->duration_days,
             'visits' => $this->visits === null ? null : (int) $this->visits,
             'weekly_limit' => $this->weekly_limit === null ? null : (int) $this->weekly_limit,

@@ -153,7 +153,7 @@ flowchart TD
     lock["Lock the member and payment, then check eligibility"]
     commit["Commit payment confirmation, access and pending subscription"]
     schedule["Ask Mollie to schedule future charges"]
-    linked{"Subscription ID saved?"}
+    linked{"Setup completed after checking the schedule?"}
     complete["Setup complete"]
     recover["Keep paid access and check setup recovery"]
 
@@ -171,7 +171,7 @@ flowchart TD
     class recover attention
 ```
 
-The sequence below follows a successful setup. If the subscription ID is missing, see
+The sequence below follows a successful setup. If setup is incomplete, even with a saved subscription ID, see
 [recovering subscription creation][setup-recovery].
 
 ```mermaid
@@ -220,9 +220,15 @@ sequenceDiagram
     rect rgba(139, 92, 246, 0.15)
         S->>+B: ensureCreated()
         B->>B: Claim setup and record attempt
-        B->>M: CreateSubscriptionRequest
-        M-->>B: Subscription ID and status
-        B-->>-S: Save link and return
+        B->>M: POST /customers/{customerId}/subscriptions with interval and startDate
+        M-->>B: Subscription ID, status and optional nextPaymentDate
+        opt Mollie returns nextPaymentDate
+            B->>B: Lock the current claim and check the date
+            opt Safe delay before the original expiry
+                B->>B: Lock and extend the unchanged first grant
+            end
+        end
+        B-->>-S: Commit the link and any expiry change together
         S-->>-L: Return from sync()
         L-->>-Q: Job complete
     end
@@ -299,31 +305,67 @@ to Mollie, Laravel retries the API lookup. The payer does not need to start anot
    `docker compose exec -T web php artisan queue:retry <failed-job-id>`. Use the failed job’s ID.
    A retry fetches the payment again and can finish a billing operation.
 
+### Checking the first scheduled charge
+
+[Purchase.php][purchase-model] exposes the saved `billing_interval` through `$purchase->interval`.
+[BillingInterval.php][billing-interval] calculates the first expiry with `endFrom()` and formats the
+interval with `forMollie()`. A purchase saved as `1 year` sends `12 months`. Recovery normalizes the
+interval from Mollie before comparing it with the purchase. Editing the plan leaves the purchase unchanged.
+
+[MollieSubscriptionService.php][subscription-service] sends `creation_start_date` as `startDate`.
+Both creation and recovery pass the schedule to `link()`, which requires an ID and `active` or `pending`
+status. A conflicting `startDate` on a newly created schedule triggers `requires_review` even
+when Mollie omits `nextPaymentDate`. Laravel keeps the ID and the original grant. During recovery,
+the worker checks `startDate` before linking a match.
+
+Once those checks pass, a supplied `nextPaymentDate` makes the worker lock the subscription
+under its original claim and run `reconcileFirstPeriod()`.
+
+| `nextPaymentDate` | Result |
+| --- | --- |
+| Missing or equal to the requested date | Complete setup and keep the original expiry. A missing date stays `NULL`. |
+| Later, within the [first-period limits][first-charge] | Lock the grant for the purchase and confirmed payment. Extend it only if its expiry still equals the original local midnight. Store the new midnight in UTC. |
+| Invalid, earlier, outside the limits, or unsafe to apply | Keep access unchanged. Save the subscription ID and status, flag `requires_review` with `subscription_mismatch`, and leave `provider_next_payment_date` unchanged. |
+
+On completion, Laravel stores `provider_next_payment_date` as a calendar date. The original
+`creation_start_date` stays fixed for retries. A failed link write rolls back any extension
+in the same transaction. The first grant was committed earlier and remains available.
+
 ### Recovering subscription creation
 
 The paid grant and pending subscription commit together before Laravel contacts Mollie. A timeout
 can leave a live schedule at Mollie, so repeating creation blindly risks charging the payer twice.
 
+Only pending subscriptions with `billing_owner` set to `laravel` qualify.
+The row must have no provider subscription ID, a setup state of `pending`, `creating` or
+`reconciling`, and no future `next_retry_at`.
+
 ```mermaid
 flowchart TD
+    accTitle: Recover the first subscription schedule
+    accDescr: Creation and recovery share a date check. An unsafe date keeps paid access and the schedule ID for review.
     A["Paid access saved"] --> B["Request schedule"]
-    B -->|Accepted| C["Link schedule and keep error history"]
+    B -->|Active or pending with ID| G{"First charge date check"}
+    G -->|Missing or unchanged| C["Complete setup and keep history"]
+    G -->|Safe delay| H["Extend the original grant"] --> C
+    G -->|Unsafe| I["Keep the grant and schedule ID for review"]
+    B -->|Invalid ID or status| E["Stop for review"]
     B -->|Uncertain| D["Check Mollie on retry"]
-    D -->|One verified match| C
+    D -->|One verified match| G
     D -->|No match, safe replay| B
-    D -->|Ambiguous or unsafe| E["Stop for review"]
+    D -->|Ambiguous or unsafe| E
     B -->|First request rejected| F["Stop: creation failed"]
     classDef paid fill:transparent,stroke:#16a34a,stroke-width:3px
     classDef work fill:transparent,stroke:#3b82f6,stroke-width:3px
     classDef stop fill:transparent,stroke:#ea580c,stroke-width:3px
-    class A,C paid
-    class B,D work
-    class E,F stop
+    class A,C,H paid
+    class B,D,G work
+    class E,F,I stop
 ```
 
 The worker saves the outcome and [error history][setup-errors] in one update guarded by `last_attempt_at`.
 After another worker claims the row, the previous worker cannot overwrite its result. A successful
-retry links the schedule without erasing earlier failures or granting more access.
+retry preserves earlier failures and can extend the original grant without creating a second one.
 
 For example, Mollie creates `sub_123` but the database becomes unavailable before Laravel saves the ID.
 The original attempt remains on the [subscription record (BillingSubscription.php)][subscription-model].
@@ -332,7 +374,7 @@ It reads the payer's subscriptions across pages, looking for `metadata.purchase_
 
 | Result | Next step |
 | --- | --- |
-| One match | Verify customer, amount, currency, interval, original start date, ID and active or pending status. Link `sub_123` without granting access again. |
+| One match | Verify customer, amount, currency, normalized interval, original start date, ID and active or pending status. Apply the [first charge date check][first-date-check] before completing setup. |
 | Multiple matches or inconsistent details | Stop at `requires_review`. Check the payer and schedules in Mollie before taking action. |
 | No match | Reuse the purchase key only within 50 minutes of the first recorded request, leaving a margin before [Mollie's one-hour limit][2]. Later, stop for review. Never move a past billing date forward. |
 | Timeout, temporary provider error or failed lookup | Save a short reason code. Allow another claim after 15 seconds and let the queued listener retry with its configured delays. |
@@ -360,9 +402,13 @@ It reads the payer's subscriptions across pages, looking for `metadata.purchase_
 [payment-model]: ../../app/Models/Billing/PaymentReference.php
 [member-access-service]: ../../app/Services/Members/MemberAccessService.php
 [subscription-service]: ../../app/Services/Billing/MollieSubscriptionService.php
+[billing-interval]: ../../app/Services/Memberships/BillingInterval.php
+[first-charge]: ../features/subscriptions.md#confirm-the-first-scheduled-charge
+[first-date-check]: #checking-the-first-scheduled-charge
 [subscription-model]: ../../app/Models/Billing/BillingSubscription.php
 [payment-verification]: ../features/payment-verification.md
 [duplicate-charges]: ../features/subscriptions.md#when-two-first-payments-succeed
 [setup-recovery]: #recovering-subscription-creation
 [2]: https://docs.mollie.com/reference/api-idempotency
 [setup-errors]: ../logic/data-model/billing.md#subscription-error-history
+[purchase-model]: ../../app/Models/Memberships/Purchase.php

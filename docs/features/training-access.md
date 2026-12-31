@@ -15,10 +15,19 @@ even for an evening purchase. Summer and winter clock changes do not change the 
 
 A 30-day pass activated on 1 June at 18:00 is valid through **30 June**. It expires at midnight
 as 1 July begins. If the member bought another 30 days in advance, that period runs from 1 July
-through 30 July. Monthly and yearly subscriptions use the corresponding calendar date in the
-next month or year, or its last day if that date does not exist.
+through 30 July. A subscription covers the agreed number of days, weeks or months.
+Each week counts as seven local dates. For months, use the same day in the target month
+or its last day if that date does not exist.
 
-Existing grants keep their recorded expiry. A staff adjustment can set a different time.
+For example, a monthly membership confirmed on 31 January 2027 initially covers training through
+27 February. If Mollie confirms the first charge for 1 March instead of 28 February and the
+[first charge checks][first-charge] pass, the member can also train on 28 February. Access ends
+at midnight as 1 March begins. The new date alone grants no renewal.
+
+Staff can adjust an expiry. If that expiry differs from the original one, Laravel leaves it in
+place and flags any proposed automatic extension for review.
+
+[first-charge]: subscriptions.md#confirm-the-first-scheduled-charge
 
 ## How the application checks a grant
 

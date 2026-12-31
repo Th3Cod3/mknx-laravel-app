@@ -1,5 +1,37 @@
 # Membership subscriptions with Mollie
 
+## Choose how often to bill
+
+In the membership editor, choose a recurring membership. Enter a whole number under **Bill every**
+and select **Days** (1–365), **Weeks** (1–52) or **Months** (1–12) as the **Billing unit**.
+The price covers one interval. For example, €40 every four weeks means a charge every 28 days.
+For the gym’s original monthly schedule, choose **1** and **Months**. For annual billing, choose **12** and **Months**.
+
+The [Mollie interval limits][interval-limits] apply when saving the plan. Changing the interval
+affects new purchases. Existing purchases keep their agreed schedule.
+
+[interval-limits]: https://docs.mollie.com/reference/create-subscription
+
+## Confirm the first scheduled charge
+
+Laravel grants the purchased interval before contacting Mollie. If setup fails or Mollie omits
+`nextPaymentDate`, the member keeps that period. When creating or recovering the subscription,
+Laravel checks the returned date against the requested `startDate`. If Mollie reports a different
+start date, staff must review the schedule even when no next payment date is available.
+
+Before the original expiry, Laravel can extend the first grant to midnight in The Hague on the
+confirmed charge date. The delay must be at most three calendar days and less than one full
+billing interval. For example, a daily plan cannot automatically gain another day.
+
+An invalid, earlier or excessively late date flags the subscription `requires_review`. Laravel
+also flags a proposed extension after expiry or after staff changed the expiry. It keeps the
+existing access and Mollie subscription ID so staff can check the schedule without creating another one.
+
+For example, if the original expiry is 15 February and Mollie confirms 16 February for a monthly
+plan, the member can train on 15 February too. If Mollie returns 19 February, keep the original
+expiry and review the four-day difference. Compare the requested date, Mollie's current schedule
+and the member's recorded expiry before changing access.
+
 ## First payment: start the subscription
 
 The payer and the member can be different people. For example, a guardian pays for a child.
@@ -8,7 +40,7 @@ Laravel checks the guardian’s Mollie customer and grants the paid period to th
 1. **Verify the charge.** After a webhook, Laravel fetches the payment from Mollie. The amount
    and currency must match the saved purchase, and the customer must match the payer.
 2. **Grant the paid period.** Laravel confirms the first payment, marks the purchase paid and
-   saves the first month or year of access together with a pending subscription.
+   saves the first billing interval of access together with a pending subscription.
 3. **Set up future charges.** Laravel asks Mollie to start the schedule at the end of the paid
    period. If setup is interrupted, the member keeps that period. Avoid paying again.
 

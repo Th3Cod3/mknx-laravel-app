@@ -52,7 +52,7 @@ beforeEach(function (): void {
 /**
  * @return array<string, mixed>
  */
-function recurringPurchaseDetails(): array
+function recurringPurchaseDetails(string $interval = '1 month'): array
 {
     $user = User::factory()
         ->create();
@@ -62,7 +62,7 @@ function recurringPurchaseDetails(): array
         'audience' => 'adult',
         'price' => '20.00',
         'currency' => 'EUR',
-        'billing_interval' => '1 month',
+        'billing_interval' => $interval,
     ]);
     $purchase = Purchase::create([
         'buyer_user_id' => $user->id,
@@ -73,7 +73,7 @@ function recurringPurchaseDetails(): array
         'kind' => 'recurring',
         'price' => '20.00',
         'currency' => 'EUR',
-        'billing_interval' => '1 month',
+        'billing_interval' => $interval,
     ]);
     BillingCustomer::create(['payer_user_id' => $user->id, 'provider_customer_id' => 'cst_test']);
     $purchase->payments()
@@ -102,6 +102,33 @@ function verifiedFirstCharge(string $currency = 'EUR', string $customerId = 'cst
         'amount' => ['currency' => $currency, 'value' => '20.00'],
     ]);
 }
+
+it('uses the purchased interval for access and the first scheduled Mollie charge', function (string $interval, string $wire, string $date) {
+    $remote = recurringPurchaseDetails($interval);
+    $this->travelTo(Carbon::parse('2027-01-31 12:00:00 UTC'));
+    $client = MollieApiClient::fake([
+        GetPaymentRequest::class => verifiedFirstCharge(),
+        CreateSubscriptionRequest::class => static function (PendingRequest $request) use ($remote, $wire, $date): MockResponse {
+            $payload = json_decode((string) $request->createPsrRequest()->getBody(), true, flags: JSON_THROW_ON_ERROR);
+            expect($payload['interval'])->toBe($wire)
+                ->and($payload['startDate'])->toBe($date);
+
+            return MockResponse::created([...$remote, 'interval' => $wire, 'startDate' => $date]);
+        },
+    ], true);
+    app()->instance(MollieApiClient::class, $client);
+
+    expect(app(MollieCheckoutService::class)->sync('tr_setup')->status)->toBe(WebhookStatus::Verified);
+    $client->assertSentCount(2);
+    expect(AccessGrant::query()->sole()->ends_at?->setTimezone('Europe/Amsterdam')->toDateTimeString())
+        ->toBe($date . ' 00:00:00');
+})->with([
+    ['1 day', '1 day', '2027-02-01'],
+    ['2 weeks', '2 weeks', '2027-02-14'],
+    ['1 month', '1 month', '2027-02-28'],
+    ['3 months', '3 months', '2027-04-30'],
+    ['1 year', '12 months', '2028-01-31'],
+]);
 
 it('commits access and excludes a second worker while Mollie is processing creation', function () {
     $remote = recurringPurchaseDetails();
@@ -141,8 +168,85 @@ function competingSubscriptionWorker(string $database): Closure
     };
 }
 
+it('reconciles the first grant with the confirmed schedule only within the first billing cycle', function (
+    string $interval,
+    string $nextDate,
+    string $status,
+    string $expiry,
+) {
+    $this->travelTo(Carbon::parse($interval === '1 day' ? '2027-03-27 12:00:00 UTC' : '2027-03-21 12:00:00 UTC'));
+    $remote = recurringPurchaseDetails($interval);
+    $remote['interval'] = $interval;
+    $remote['startDate'] = '2027-03-28';
+    $remote['nextPaymentDate'] = $nextDate;
+    $client = MollieApiClient::fake([
+        GetPaymentRequest::class => verifiedFirstCharge(),
+        CreateSubscriptionRequest::class => MockResponse::created($remote),
+    ], true);
+    app()->instance(MollieApiClient::class, $client);
+
+    app(MollieCheckoutService::class)->sync('tr_setup');
+
+    $subscription = BillingSubscription::query()->sole();
+    expect($subscription->creation_status?->value)->toBe($status);
+    expect($subscription->provider_subscription_id)->toBe('sub_original');
+    expect($subscription->provider_next_payment_date?->toDateString())->toBe($status === 'completed' ? $nextDate : null);
+    expect(AccessGrant::query()->sole()->ends_at?->toDateTimeString())->toBe($expiry);
+    $client->assertSentCount(2);
+})->with([
+    'matching daily schedule' => ['1 day', '2027-03-28', 'completed', '2027-03-27 23:00:00'],
+    'three days across daylight saving' => ['1 week', '2027-03-31', 'completed', '2027-03-30 22:00:00'],
+    'four days late' => ['1 week', '2027-04-01', 'requires_review', '2027-03-27 23:00:00'],
+    'next daily cycle' => ['1 day', '2027-03-29', 'requires_review', '2027-03-27 23:00:00'],
+    'invalid date' => ['1 day', '2027-03-32', 'requires_review', '2027-03-27 23:00:00'],
+    'early charge' => ['1 week', '2027-03-27', 'requires_review', '2027-03-27 23:00:00'],
+]);
+
+it('flags a conflicting start date even when Mollie omits the next payment date', function () {
+    $remote = recurringPurchaseDetails();
+    $remote['startDate'] = '2027-02-16';
+    $client = MollieApiClient::fake([
+        GetPaymentRequest::class => verifiedFirstCharge(),
+        CreateSubscriptionRequest::class => MockResponse::created($remote),
+    ], true);
+    app()->instance(MollieApiClient::class, $client);
+
+    app(MollieCheckoutService::class)->sync('tr_setup');
+
+    $subscription = BillingSubscription::query()->sole();
+    expect($subscription->creation_status?->value)->toBe('requires_review');
+    expect($subscription->errors[0]['reason'])->toBe('subscription_mismatch');
+    expect($subscription->provider_subscription_id)->toBe('sub_original');
+    expect($subscription->next_retry_at)->toBeNull();
+    expect(AccessGrant::query()->sole()->ends_at?->toDateTimeString())->toBe('2027-02-14 23:00:00');
+    $client->assertSentCount(2);
+});
+
+it('preserves a staff adjustment when Mollie confirms a later first charge', function () {
+    $remote = recurringPurchaseDetails();
+    $remote['nextPaymentDate'] = '2027-02-16';
+    $client = MollieApiClient::fake([
+        GetPaymentRequest::class => verifiedFirstCharge(),
+        CreateSubscriptionRequest::class => static function () use ($remote): MockResponse {
+            AccessGrant::query()->sole()->update(['ends_at' => '2027-02-20 23:00:00']);
+
+            return MockResponse::created($remote);
+        },
+    ], true);
+    app()->instance(MollieApiClient::class, $client);
+
+    app(MollieCheckoutService::class)->sync('tr_setup');
+
+    $subscription = BillingSubscription::query()->sole();
+    expect($subscription->creation_status?->value)->toBe('requires_review');
+    expect($subscription->errors[0]['reason'])->toBe('subscription_mismatch');
+    expect(AccessGrant::query()->sole()->ends_at?->toDateTimeString())->toBe('2027-02-20 23:00:00');
+    $client->assertSentCount(2);
+});
+
 it('recovers a remote success after a failed local write outside the idempotency window', function () {
     $remote = recurringPurchaseDetails();
+    $remote['nextPaymentDate'] = '2027-02-16';
     $created = [];
     $client = MollieApiClient::fake([
         GetPaymentRequest::class => verifiedFirstCharge(),
@@ -174,6 +278,7 @@ it('recovers a remote success after a failed local write outside the idempotency
     app()->instance(MollieApiClient::class, $client);
     $checkout = app(MollieCheckoutService::class);
     expect(fn () => $checkout->sync('tr_setup'))->toThrow(RuntimeException::class, 'Link write failed.');
+    expect(AccessGrant::query()->sole()->ends_at?->toDateTimeString())->toBe('2027-02-14 23:00:00');
     Carbon::setTestNow(now()->addHours(2));
     $checkout->sync('tr_setup');
     $checkout->sync('tr_setup');
@@ -186,6 +291,8 @@ it('recovers a remote success after a failed local write outside the idempotency
     expect($linked->creation_attempts)->toBe(1);
     expect($linked->next_retry_at)->toBeNull();
     expect($linked->errors)->toBeNull();
+    expect($linked->provider_next_payment_date?->toDateString())->toBe('2027-02-16');
+    expect(AccessGrant::query()->sole()->ends_at?->toDateTimeString())->toBe('2027-02-15 23:00:00');
     expect(AccessGrant::query()->count())->toBe(1);
 });
 

@@ -5,6 +5,8 @@ namespace App\Http\Requests\Memberships;
 use App\Enums\Billing\Currency;
 use App\Enums\Memberships\Audience;
 use App\Enums\Memberships\PlanKind;
+use App\Services\Memberships\BillingInterval;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use jbboehr\Rensei\Parse;
@@ -67,7 +69,14 @@ class StorePlanRequest extends FormRequest
             'billing_interval' => [
                 Rule::requiredIf(fn () => $this->input('kind') === PlanKind::Recurring->value),
                 'nullable',
-                Rule::in(['1 month', '1 year']),
+                'bail',
+                'string',
+                static function (string $attribute, string $value, Closure $fail): void {
+                    $interval = BillingInterval::parse($value);
+                    if ($interval === null || ($value !== '1 year' && $interval->forMollie() !== $value)) {
+                        $fail('Choose a billing interval of 1–365 days, 1–52 weeks or 1–12 months.');
+                    }
+                },
                 Parse::string(),
             ],
             'duration_days' => [

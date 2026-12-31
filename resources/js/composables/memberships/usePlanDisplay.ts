@@ -29,12 +29,7 @@ export function usePlanDisplay(getPlan: () => Plan) {
       stampsLabel = `${plan.visits} ${unit} · one stamp per visit`;
     }
 
-    let billingLabel = plan.billing_interval ?? '';
-    if (plan.billing_interval === '1 month') {
-      billingLabel = 'month';
-    } else if (plan.billing_interval === '1 year') {
-      billingLabel = 'year';
-    }
+    const billingLabel = plan.billing_interval?.replace(/^1 /, '') ?? '';
 
     return { ...plan, audienceLabel, validityLabel, stampsLabel, billingLabel };
   });

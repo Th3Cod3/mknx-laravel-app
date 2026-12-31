@@ -13,7 +13,23 @@ type Props = Pick<PlansPage, 'kinds' | 'audiences' | 'currencies'> & { plan: Pla
 const isOpen = defineModel<boolean>('isOpen', { required: true });
 const { plan } = defineProps<Props>();
 
+const billingUnits = [
+  { title: 'Days', value: 'day', max: 365 },
+  { title: 'Weeks', value: 'week', max: 52 },
+  { title: 'Months', value: 'month', max: 12 },
+];
 const form = useForm(formValues(null));
+const maxFrequency = computed(() => billingUnits.find((unit) => unit.value === form.billing_interval.unit)?.max);
+const billingInterval = computed(() => {
+  const { count, unit } = form.billing_interval;
+  if (count === null) {
+    return null;
+  }
+  if (plan?.billing_interval === '1 year' && count === 12 && unit === 'month') {
+    return '1 year';
+  }
+  return `${count} ${unit}${count === 1 ? '' : 's'}`;
+});
 const productLabel = computed(() => (form.kind === 'stamp_card' ? 'stamp card' : 'membership'));
 
 watch(isOpen, (open) => {
@@ -23,6 +39,8 @@ watch(isOpen, (open) => {
 });
 
 function formValues(plan: Plan | null) {
+  const interval = plan?.billing_interval === '1 year' ? '12 months' : (plan?.billing_interval ?? '1 month');
+  const [count, unit] = interval.split(' ');
   return {
     name: plan?.name ?? '',
     description: plan?.description ?? '',
@@ -31,7 +49,7 @@ function formValues(plan: Plan | null) {
     audience: plan?.audience.value ?? 'adult',
     price: plan ? Number(plan.price) : 40,
     currency: plan?.currency.value ?? 'EUR',
-    billing_interval: plan ? plan.billing_interval : '1 month',
+    billing_interval: { count: Number(count) as number | null, unit: unit.replace(/s$/, '') },
     duration_days: plan?.duration_days ?? null,
     visits: plan?.visits ?? null,
     weekly_limit: plan?.weekly_limit ?? null,
@@ -40,7 +58,11 @@ function formValues(plan: Plan | null) {
 }
 
 function save(asNew = false) {
-  form.transform((data) => ({ ...data, active: data.active ? 1 : 0 }));
+  form.transform((data) => ({
+    ...data,
+    billing_interval: data.kind === 'recurring' ? billingInterval.value : null,
+    active: data.active ? 1 : 0,
+  }));
   form.submit(!asNew && plan ? update(plan.id) : store(), {
     preserveScroll: true,
     onSuccess: () => {
@@ -90,13 +112,22 @@ function save(asNew = false) {
           :error-messages="form.errors.currency"
         />
 
-        <VSelect
-          v-if="form.kind === 'recurring'"
-          v-model="form.billing_interval"
-          label="Billing interval"
-          :items="['1 month', '1 year']"
-          :error-messages="form.errors.billing_interval"
-        />
+        <VRow v-if="form.kind === 'recurring'" dense>
+          <VCol cols="6">
+            <VNumberInput
+              v-model="form.billing_interval.count"
+              label="Bill every"
+              :min="1"
+              :max="maxFrequency"
+              :precision="0"
+              :error-messages="form.errors.billing_interval"
+              required
+            />
+          </VCol>
+          <VCol cols="6">
+            <VSelect v-model="form.billing_interval.unit" label="Billing unit" :items="billingUnits" required />
+          </VCol>
+        </VRow>
 
         <VTextField
           v-else

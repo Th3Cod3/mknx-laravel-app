@@ -5,8 +5,11 @@ namespace App\Services\Billing;
 use App\Enums\Billing\SubscriptionCreationError as CreationError;
 use App\Enums\Billing\SubscriptionCreationStatus as CreationStatus;
 use App\Models\Billing\BillingSubscription;
+use App\Models\Members\AccessGrant;
+use App\Services\Memberships\BillingInterval;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -28,6 +31,7 @@ use UnexpectedValueException;
 class MollieSubscriptionService
 {
     private const int CLAIM_SECONDS = 90;
+    private const int MAX_FIRST_CHARGE_DELAY_DAYS = 3;
 
     // Leave a margin before Mollie expires the purchase's idempotency key at one hour.
     private const int SAFE_REPLAY_MINUTES = 50;
@@ -94,7 +98,8 @@ class MollieSubscriptionService
         $attempt->load(['customer', 'purchase.person']);
         $purchase = $attempt->purchase;
         $customer = $attempt->customer;
-        if (!$purchase || !$customer || !$purchase->person || !$purchase->billing_interval || !$attempt->creation_start_date
+        $interval = $purchase?->interval?->forMollie();
+        if (!$purchase || !$customer || !$purchase->person || !$interval || !$attempt->creation_start_date
             || $purchase->status !== 'paid' || $customer->payer_user_id !== $purchase->buyer_user_id) {
             return $this->finish($attempt, CreationStatus::RequiresReview, CreationError::InvalidCreationDetails);
         }
@@ -117,7 +122,7 @@ class MollieSubscriptionService
                 if ($match->customerId !== $customer->provider_customer_id
                     || ($match->amount->currency ?? null) !== $purchase->currency->value
                     || ($match->amount->value ?? null) !== $purchase->price
-                    || $match->interval !== $purchase->billing_interval
+                    || BillingInterval::parse($match->interval)?->forMollie() !== $interval
                     || $match->startDate !== $attempt->creation_start_date->toDateString()) {
                     return $this->finish($attempt, CreationStatus::RequiresReview, CreationError::SubscriptionMismatch);
                 }
@@ -137,7 +142,7 @@ class MollieSubscriptionService
         $request = new CreateSubscriptionRequest(
             customerId: $customer->provider_customer_id,
             amount: new Money($purchase->currency->value, $purchase->price),
-            interval: $purchase->billing_interval,
+            interval: $interval,
             description: $purchase->plan_name . ' — ' . $purchase->person->name,
             startDate: $attempt->creation_start_date,
             webhookUrl: $webhookUrl,
@@ -212,7 +217,74 @@ class MollieSubscriptionService
             return $this->finish($attempt, CreationStatus::RequiresReview, CreationError::InvalidRemoteSubscription);
         }
 
-        return $this->finish($attempt, CreationStatus::Completed, remote: $remote);
+        if ($remote->startDate !== null && $remote->startDate !== $attempt->creation_start_date?->toDateString()) {
+            return $this->finish($attempt, CreationStatus::RequiresReview, CreationError::SubscriptionMismatch, remote: $remote);
+        }
+
+        if ($remote->nextPaymentDate === null) {
+            return $this->finish($attempt, CreationStatus::Completed, remote: $remote);
+        }
+
+        return DB::transaction(function () use ($attempt, $remote): bool {
+            $claim = $this->claimed($attempt)
+                ->lockForUpdate()
+                ->first();
+            if (!$claim) {
+                return false;
+            }
+
+            if (!$this->reconcileFirstPeriod($attempt, $remote)) {
+                return $this->finish($attempt, CreationStatus::RequiresReview, CreationError::SubscriptionMismatch, remote: $remote);
+            }
+
+            return $this->finish($attempt, CreationStatus::Completed, remote: $remote);
+        });
+    }
+
+    /**
+     * Only extend the original, unadjusted grant. After the requested start date Mollie's
+     * current next payment may already belong to a later cycle, especially during recovery.
+     */
+    private function reconcileFirstPeriod(BillingSubscription $attempt, Subscription $remote): bool
+    {
+        $purchase = $attempt->purchase;
+        $startDate = $attempt->creation_start_date?->toDateString();
+        if (!$purchase || !$startDate) {
+            return false;
+        }
+
+        if ($remote->nextPaymentDate === $startDate) {
+            return true;
+        }
+
+        $timezone = Config::string('app.gym_timezone');
+        $expected = Carbon::parse($startDate, $timezone);
+        $interval = $purchase->interval;
+        $date = $remote->nextPaymentDate ?? '';
+        if (!$interval || $expected->isPast() || !is_string($date) || !preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $date)) {
+            return false;
+        }
+
+        $confirmed = Carbon::createFromFormat('!Y-m-d', $date, $timezone);
+        if (!$confirmed || $confirmed->toDateString() !== $date || $confirmed->lt($expected)
+            || $confirmed->gt($expected->copy()->addDays(self::MAX_FIRST_CHARGE_DELAY_DAYS))
+            || $confirmed->gte($interval->endFrom($expected))) {
+            return false;
+        }
+
+        $grant = AccessGrant::query()
+            ->where('purchase_id', $purchase->id)
+            ->whereIn('payment_reference_id', $purchase->payments()
+                ->where('billing_subscription_id', $attempt->id)
+                ->whereNotNull('confirmed_at')
+                ->select('id'))
+            ->lockForUpdate()
+            ->first();
+        if (!$grant?->ends_at?->eq($expected)) {
+            return false;
+        }
+
+        return $grant->update(['ends_at' => $confirmed->utc()]);
     }
 
     /** Save the outcome and history together only if this worker still owns the claim. */
@@ -234,6 +306,9 @@ class MollieSubscriptionService
         if ($remote) {
             $changes['provider_subscription_id'] = $remote->id;
             $changes['status'] = $remote->status;
+            if ($status === CreationStatus::Completed) {
+                $changes['provider_next_payment_date'] = $remote->nextPaymentDate;
+            }
         }
 
         $updated = $this->claimed($attempt)

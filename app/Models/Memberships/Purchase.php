@@ -8,6 +8,8 @@ use App\Models\Billing\BillingSubscription;
 use App\Models\Billing\PaymentReference;
 use App\Models\Members\Person;
 use App\Models\User;
+use App\Services\Memberships\BillingInterval;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -72,6 +74,13 @@ class Purchase extends Model
     public function subscription(): HasOne
     {
         return $this->hasOne(BillingSubscription::class);
+    }
+
+    /** @return Attribute<BillingInterval|null, never> */
+    protected function interval(): Attribute
+    {
+        return Attribute::get(fn (): ?BillingInterval => BillingInterval::parse($this->billing_interval))
+            ->withoutObjectCaching();
     }
 
     protected function casts(): array

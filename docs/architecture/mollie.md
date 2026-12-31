@@ -93,6 +93,10 @@ These paths are relative to `https://api.mollie.com/v2`. Use Mollie IDs in the U
 | [Create subscription][6] | `POST /customers/{customerId}/subscriptions` | Schedule future charges after the first paid period is committed. |
 | [List customer subscriptions][7] | `GET /customers/{customerId}/subscriptions` | Look for `metadata.purchase_id` across pages during [setup recovery][recovery]. |
 
+The [create subscription response][6] can include `nextPaymentDate`. During recovery, Laravel
+reads the same field from the matching schedule in the customer's subscription list. The
+[first charge rules][first-date-check] apply in both cases. A scheduled date does not confirm payment.
+
 [1]: https://docs.mollie.com/reference/webhooks
 [verification-stack]: payment-workflow.md#payment-verification-call-stack
 [2]: https://docs.mollie.com/reference/get-payment
@@ -103,5 +107,6 @@ These paths are relative to `https://api.mollie.com/v2`. Use Mollie IDs in the U
 [webhook-model]: ../../app/Models/Billing/WebhookRequest.php
 [first-payment]: ../features/subscriptions.md
 [recovery]: payment-workflow.md#recovering-subscription-creation
+[first-date-check]: payment-workflow.md#checking-the-first-scheduled-charge
 [6]: https://docs.mollie.com/reference/create-subscription
 [7]: https://docs.mollie.com/reference/list-subscriptions

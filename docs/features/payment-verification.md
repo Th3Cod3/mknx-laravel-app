@@ -46,7 +46,7 @@ flowchart TD
     eligible -->|Yes| closed{"Attempt already failed, expired or canceled?"}
     closed -->|Yes| stop
     closed -->|No| subscribe["Confirm payment, grant access and save the first billing date"]
-    subscribe --> setup["Set up future charges or recover an interrupted setup"]
+    subscribe --> setup["Create or recover the schedule and check the first charge date"]
 
     classDef check fill:#ede9fe,stroke:#7c3aed,color:#2e1065
     classDef success fill:#dcfce7,stroke:#15803d,color:#052e16
@@ -66,21 +66,20 @@ For the Laravel methods behind these checks, see the [payment verification call 
 | --- | --- |
 | Fixed duration | Start at confirmation or at the end of the member’s existing fixed access, whichever is later. Add the purchased number of days. |
 | Stamp card | Give each card its own visit balance and expiry. Buying another card leaves the first card’s expiry unchanged. |
-| First subscription payment | Grant one month or year from confirmation and schedule the first recurring charge for the end of that period. |
+| First subscription payment | Grant one billing interval immediately. A [confirmed first charge date][first-charge] can extend that same period. |
 
 See [training access][training-access] for the exact start, expiry, and visit rules.
 
 ## What does “flagged for review” mean?
 
-`requires_review` means Laravel stopped automatic processing because continuing could duplicate
-a charge or subscription. Check which record carries the flag:
+`requires_review` means Laravel stopped automatic processing. Check which record carries the flag:
 
 - **Payment:** A first subscription payment succeeded after the purchase closed or while the member
   already had an active or pending subscription. Laravel grants no extra access and issues no
   automatic refund. Staff should [compare the charges][two-charges] before deciding on a refund.
-- **Subscription setup:** The member keeps the first paid period. Laravel stopped trying to create
-  the schedule, for example because it found two possible matches in Mollie. Staff should
-  [check the existing schedules][recovery] before creating another one.
+- **Subscription setup:** The member keeps the paid period. Laravel may have found several matches
+  or linked a schedule whose first charge date needs review. Staff should [check the schedule][recovery]
+  even if a subscription ID is present. Avoid creating a replacement or asking the payer to pay again.
 
 ## What if the payer sees two charges?
 
@@ -99,7 +98,7 @@ the saved purchase and, for subscriptions, the payer’s Mollie customer.
 
 ## What if payment succeeded but renewals are missing?
 
-Check the confirmed payment and access dates first. The member keeps the first paid month or year
+Check the confirmed payment and access dates first. The member keeps the first paid period
 while Laravel sets up renewals. Ask the payer to avoid a second checkout.
 
 For staff investigating a missing subscription ID, check the [setup record][setup]. A `creating` or
@@ -108,6 +107,7 @@ with no worker running, follow the [recovery checks][recovery]. Confirm whether 
 schedule for this purchase before taking any action.
 
 [two-charges]: #what-if-the-payer-sees-two-charges
+[first-charge]: subscriptions.md#confirm-the-first-scheduled-charge
 [period]: #when-can-the-member-train
 [setup]: subscriptions.md#what-to-check-when-access-is-missing
 [webhook-body]: ../architecture/mollie.md#what-does-the-webhook-contain

@@ -111,7 +111,7 @@ The required `provider_customer_id` is also unique. One billing customer can hav
 | `status` | String default `pending` | Subscription state, separate from individual payment outcomes. |
 | `billing_owner` | String default `laravel` | System responsible for managing billing for this subscription. |
 | `creation_status` | Nullable string | Local setup state. Existing and imported rows with `NULL` stay outside recovery. |
-| `creation_start_date` | Nullable date | Original first scheduled charge date, taken from the end of the paid grant. |
+| `creation_start_date` | Nullable date | Requested `startDate` from the original local expiry. Stays fixed if the grant is extended. |
 | `creation_started_at` | Nullable timestamp | Time reserved for the first creation request. Retries never reset the replay window. |
 | `creation_attempts` | Unsigned integer default `0` | Creation requests recorded before sending. A crash can leave a counted request that never reached Mollie. Lookups do not count. |
 | `last_attempt_at` | Nullable timestamp | When a worker last claimed setup or recovery. A superseded worker cannot save its result. |
@@ -130,12 +130,17 @@ returns the next payment date and synchronization timestamp as immutable date an
 
 Read each nullable field independently. A missing amount means the amount is unknown, and a missing next
 payment date alone does not establish cancellation. A single sync timestamp cannot tell you when each
-field was last verified. A scheduled charge does not establish payment or extend access.
+field was last verified. A scheduled date can extend the first paid grant during
+[setup reconciliation][first-date-check]. Each renewal still needs its own verified payment.
 
 The [tracking migration (2026_12_30_030432_add_creation_tracking_to_billing_subscriptions_table.php)][creation-migration] indexes `(creation_status, next_retry_at)` as `subscription_creation_due`.
 `pending` waits for a worker, `creating` reserves a request, and `reconciling` checks the remote outcome.
 `completed` means the subscription is linked. `failed` records a rejection and `requires_review` stops unsafe
-retries. Both leave the paid access grant intact. See [recovery criteria and timing][recovery].
+retries. Both leave the paid access grant intact. A date discrepancy can leave `requires_review`
+with a saved `provider_subscription_id` and no accepted `provider_next_payment_date`. Check
+the linked schedule before taking action. See [recovery criteria and timing][recovery].
+
+[first-date-check]: ../../architecture/payment-workflow.md#checking-the-first-scheduled-charge
 
 > [!CAUTION]
 >
@@ -175,7 +180,7 @@ Never store credentials, raw exception messages or request and response bodies h
 | `creation_rejected` | Mollie rejected the first request with HTTP 400 or 422. |
 | `invalid_creation_details` | Required purchase or billing details are missing or inconsistent. |
 | `multiple_matches` | More than one schedule references the purchase. |
-| `subscription_mismatch` | The customer, amount, currency, interval or start date differs. |
+| `subscription_mismatch` | Schedule details differ or the next charge date cannot safely determine the first grant's expiry. |
 | `no_match_after_replay_window` | No match was found and a replay is no longer safe. |
 | `billing_date_passed` | The original first billing date has passed in The Hague. |
 | `invalid_remote_subscription` | The schedule lacks an ID or its status is neither active nor pending. |

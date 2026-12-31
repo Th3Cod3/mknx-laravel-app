@@ -17,6 +17,7 @@ const headers = [
   { title: 'Kind', key: 'kind.name', sortable: false },
   { title: 'Audience', key: 'audience.name', sortable: false },
   { title: 'Price', key: 'price', sortable: false },
+  { title: 'Bill every', key: 'billing_interval', sortable: false },
   { title: 'Status', key: 'active', sortable: false },
   { title: 'Actions', key: 'actions', align: 'end' as const, sortable: false },
 ];
@@ -25,6 +26,7 @@ const headers = [
 <template>
   <VDataTable :headers="headers" :items="plans" item-value="id" no-data-text="No memberships or stamp cards yet.">
     <template #item.price="{ item }">{{ formatCurrency(item.price, item.currency.value) }}</template>
+    <template #item.billing_interval="{ item }">{{ item.billing_interval ?? 'One-time' }}</template>
 
     <template #item.active="{ item }">
       <VChip :color="item.active ? 'success' : undefined" size="small" variant="tonal">
