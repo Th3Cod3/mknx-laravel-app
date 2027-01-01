@@ -14,57 +14,45 @@ class PlanSeeder extends Seeder
     {
         $plans = [
             [
-                'name' => 'Stamp card',
-                'description' => 'One prepaid visit, usable within 180 days of activation.',
-                'kind' => PlanKind::StampCard,
-                'audience' => Audience::Adult,
-                'price' => '12.00',
-                'duration_days' => 180,
-                'visits' => 1,
-                'active' => true,
-            ],
-            [
-                'name' => '10-visit stamp card',
-                'description' => 'Ten prepaid visits, usable within 365 days of activation.',
-                'kind' => PlanKind::StampCard,
-                'audience' => Audience::Adult,
-                'price' => '100.00',
-                'duration_days' => 365,
-                'visits' => 10,
-                'active' => true,
-            ],
-            [
-                'name' => 'Monthly subscription',
                 'description' => 'Monthly membership for adults.',
-                'kind' => PlanKind::Recurring,
+                'coverage' => 'This membership covers your own training.',
                 'audience' => Audience::Adult,
                 'price' => '40.00',
-                'billing_interval' => '1 month',
-                'active' => true,
             ],
             [
-                'name' => 'Monthly subscription',
                 'description' => 'Monthly membership for a child, paid for by their guardian.',
-                'kind' => PlanKind::Recurring,
+                'coverage' => 'As guardian, you pay for each child you select. Each child has a separate membership.',
                 'audience' => Audience::Child,
                 'price' => '25.00',
-                'billing_interval' => '1 month',
-                'active' => true,
             ],
         ];
 
         foreach ($plans as $plan) {
             Plan::query()->firstOrCreate([
-                'name' => $plan['name'],
+                'kind' => PlanKind::Recurring,
                 'audience' => $plan['audience'],
             ], [
+                'name' => 'Monthly subscription',
+                'description' => $plan['description'],
+                'terms' => <<<MARKDOWN
+                    **Who this covers**
+
+                    {$plan['coverage']}
+
+                    **Monthly payments**
+
+                    By completing your first payment, you authorize MKNX to collect the monthly price shown at checkout
+                    for each membership through Mollie. Each membership renews automatically every month until cancelled.
+
+                    **Cancellation**
+
+                    To request cancellation, contact MKNX and specify which membership you want to cancel.
+                    Ask for confirmation of the final payment date and the last day of training access.
+                    MARKDOWN,
+                'price' => $plan['price'],
                 'currency' => Currency::EUR,
-                'terms' => null,
-                'billing_interval' => null,
-                'duration_days' => null,
-                'visits' => null,
-                'weekly_limit' => null,
-                ...$plan,
+                'billing_interval' => '1 month',
+                'active' => false,
             ]);
         }
     }

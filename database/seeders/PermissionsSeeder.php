@@ -10,23 +10,26 @@ use Spatie\Permission\PermissionRegistrar;
 class PermissionsSeeder extends Seeder
 {
     /** Seed the application's database. */
-    public function run(): void
+    public function run(bool $sync = true): void
     {
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         $permissions = $this->getPermissionsRecursively((array) config('permissions'));
-        $dbPermissions = Permission::all()->pluck('name')->toArray();
-        $dbPermissions = array_flip($dbPermissions);
-
         foreach ($permissions as $permission) {
             Permission::findOrCreate($permission);
-            unset($dbPermissions[$permission]);
         }
 
-        Permission::whereIn('name', array_keys($dbPermissions))->delete();
+        if ($sync) {
+            Permission::query()->whereNotIn('name', $permissions)->delete();
+        }
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
-        Role::findOrCreate('admin')->syncPermissions($permissions);
+        $admin = Role::findOrCreate('admin');
+        if ($sync) {
+            $admin->syncPermissions($permissions);
+        } else {
+            $admin->givePermissionTo($permissions);
+        }
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }

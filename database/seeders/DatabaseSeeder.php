@@ -11,8 +11,11 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        $this->call([
-            UserSeeder::class,
-        ]);
+        $this->callWith(PermissionsSeeder::class, ['sync' => false]);
+        $this->call(PlanSeeder::class);
+
+        if (app()->environment('local')) {
+            $this->call(UserSeeder::class);
+        }
     }
 }
