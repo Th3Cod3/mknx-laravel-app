@@ -32,6 +32,31 @@ plan, the member can train on 15 February too. If Mollie returns 19 February, ke
 expiry and review the four-day difference. Compare the requested date, Mollie's current schedule
 and the member's recorded expiry before changing access.
 
+## Resume a checkout or switch plans
+
+If the price, billing schedule, access rules or terms change before you submit, review the updated plan
+and accept it again. A later catalog edit leaves the terms of a saved purchase intact.
+
+For siblings, each child has a separate purchase. A retry keeps the original order, including any resumed
+purchase. For a mix of new and resumed payments, choose a pending payment on the dashboard.
+
+Each member can have one recurring checkout or active or pending subscription at a time.
+A guardian can still pay for several children, and each child has a separate checkout.
+
+You cannot combine a fixed-duration membership and a recurring subscription for the same member.
+
+While a fixed-duration membership is active, you can buy another fixed-duration period to extend it.
+To buy a recurring subscription, wait until the last paid period expires. You cannot schedule the switch in advance.
+
+To switch the other way, wait until the subscription ends and its last paid period expires.
+A pending subscription also blocks a fixed-duration purchase. Stamp cards are independent.
+
+If a conflicting payment succeeds through an earlier checkout link, staff must
+review the charge. It does not grant another membership. Contact the gym before paying again.
+
+The original payer can resume a pending checkout for the same plan with unchanged terms.
+Cancel the unpaid checkout before switching plans.
+
 ## First payment: start the subscription
 
 The payer and the member can be different people. For example, a guardian pays for a child.

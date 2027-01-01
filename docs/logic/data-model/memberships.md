@@ -36,8 +36,17 @@ erDiagram
         boolean active
         text terms "nullable"
     }
+    checkouts {
+        uuid id PK
+        uuid buyer_user_id FK
+        uuid plan_id FK
+        uuid checkout_token
+        char submission_signature
+    }
     purchases {
         uuid id PK
+        uuid checkout_id FK
+        unsignedSmallInt checkout_position
         uuid buyer_user_id FK
         uuid person_id FK
         uuid plan_id FK
@@ -63,13 +72,16 @@ erDiagram
         uuid id PK
     }
 
+    users ||--o{ checkouts : submits
+    plans ||--o{ checkouts : selects
+    checkouts |o--o{ purchases : creates
     plans ||--o{ purchases : "selected for"
     users ||--o{ purchases : "pays for"
     people ||--o{ purchases : "receives"
 
     classDef memberships stroke:#8b5cf6,stroke-width:3px
     classDef accounts stroke:#3b82f6,stroke-width:2px
-    class plans,purchases memberships
+    class plans,checkouts,purchases memberships
     class users,people accounts
 ```
 
@@ -88,7 +100,12 @@ prices can both be correct because the purchase keeps a copy of the original agr
 
 ## Defaults and constraints
 
-Both tables store prices as `decimal(10,2)`. The catalog defaults to `EUR` and new plans default
+The [checkout migration][checkouts] makes the submission token unique per buyer. The signature binds the
+reviewed terms to the ordered recipients. Each new purchase has a unique position in its checkout.
+Resuming a purchase preserves its checkout and Mollie return URL. A submission that only resumes
+payments creates no purchases. Closed purchases stay linked and are skipped during payment.
+
+Plans and purchases store prices as `decimal(10,2)`. The catalog defaults to `EUR` and new plans default
 to inactive. Each purchase must specify its currency, starts with status `pending` by default, and
 has a unique `checkout_token`. The [terms migration][terms-migration] adds the optional agreement text
 to both tables and the acceptance timestamp to purchases.
@@ -96,4 +113,5 @@ to both tables and the acceptance timestamp to purchases.
 [data-model]: readme.md
 [people]: people.md
 [billing]: billing.md
+[checkouts]: ../../../database/migrations/2027_01_01_160804_create_checkouts_table.php
 [terms-migration]: ../../../database/migrations/2026_10_09_202000_add_purchase_terms.php

@@ -7,13 +7,13 @@ examples pairs a decision diagram with the calls to Mollie, the records that cha
 
 **Tracing a buyer’s action?** Start with the matching method in [PaymentController.php][payment-controller].
 
-- **Open the payment screen** → `GET /checkout/purchases/{purchase}/pay` → `pay()`.
+- **Open the payment screen** → `GET /checkout/{checkout}/purchases/{purchase}/pay` → `pay()`.
   Check [who can see the purchase and which price appears][hosted-guide].
-- **Continue to secure payment** → `POST /checkout/purchases/{purchase}/pay` → `begin()`.
+- **Continue to secure payment** → `POST /checkout/{checkout}/purchases/{purchase}/pay` → `begin()`.
   Use the [payment status table][retry-guide] to see whether Laravel reuses a link, starts a new payment or waits.
-- **Cancel unpaid checkout** → `DELETE /checkout/purchases/{purchase}/pay` → `cancel()`.
+- **Cancel unpaid checkout** → `DELETE /checkout/{checkout}/purchases/{purchase}/pay` → `cancel()`.
   Check [when Mollie must confirm cancellation before the buyer can switch plans][cancel-guide].
-- **Return from Mollie** → `GET /checkout/purchases/{purchase}/return` → `complete()`.
+- **Return from Mollie** → `GET /checkout/{checkout}/purchases/{purchase}/return` → `complete()`.
   See [what Laravel must verify before granting access][paid-guide].
 
 **Investigating a payment?**
@@ -44,14 +44,165 @@ examples pairs a decision diagram with the calls to Mollie, the records that cha
 [locks-guide]: #transactions-and-locking
 [webhook-tracking]: #webhook-request-tracking
 
+## What happens at checkout
+
+1. The buyer opens `/checkout/start?plan_id=…` for a published plan. For signed-out buyers, Laravel
+   remembers the checkout URL and sends them to registration. They can also sign in to continue. The checkout page
+   and submit action require a verified account.
+2. The buyer reviews the plan and its terms, chooses the recipients if it is a kids plan, and submits. Laravel
+   validates the selection and copies the plan's price, currency, terms, and access rules into each purchase. This
+   snapshot preserves the original checkout terms.
+3. For one purchase, Laravel sends the buyer straight to Mollie hosted checkout. For multiple purchases, Laravel
+   shows a payment screen for the first child. After confirmation it continues in the saved order, skipping paid
+   and closed purchases. Payments are separate even when the payer is the same.
+4. Mollie's webhook and the buyer's return page can both trigger a status check. Laravel retrieves the status from
+   Mollie before it grants access. Returning from Mollie alone does not confirm payment.
+
+### Changed terms, retries and multiple tabs
+
+The review page includes a server signature covering the plan ID, kind, audience, price, currency, interval,
+duration, visits, weekly limit and terms. Laravel checks it under a shared plan lock before saving anything.
+If the agreement changes, the buyer must review it and accept again. The form keeps entered child details.
+A description edit alone does not require new consent. Existing purchases keep their agreed terms.
+
+The buyer and submission token identify a saved checkout. Each new purchase stores its checkout and
+position. Reusing the token with a different plan or recipient selection fails. An identical retry
+never creates another purchase or child.
+
+Every payment screen, payment start, cancellation and browser return requires both IDs in the URL,
+including for one purchase. Laravel resolves the purchase through the checkout. Missing or unrelated
+IDs return `404`. A signed-in, verified buyer who does not own both records receives `403`.
+
+A resumed subscription keeps its original checkout and Mollie return URL. A single resumed payment
+opens directly. When a selection includes several recipients and any payment was resumed, the buyer
+can review all pending payments on the dashboard. Retrying a submission that reused a purchase also
+opens the dashboard. After payment, Laravel offers the next pending purchase from the same original
+checkout in order, or returns to the dashboard if none remain.
+Cancellation preserves the links. A purchase without a valid original checkout cannot start payment.
+
 ## Endpoints
 
 | Endpoint | Who calls it | What it does |
 | --- | --- | --- |
-| `GET /checkout/purchases/{purchase}/pay` | Verified owner of the purchase | Shows the payment screen. An already paid purchase goes to the return route. Other closed purchases go to the dashboard. |
-| `POST /checkout/purchases/{purchase}/pay` | Verified owner of the purchase | Starts or resumes Mollie checkout. Returns `409 Conflict` unless the purchase is pending. |
-| `DELETE /checkout/purchases/{purchase}/pay` | Verified owner of the purchase | Cancels an unpaid recurring checkout after checking any payment attempts. Success redirects to `/membership`. |
-| `GET /checkout/purchases/{purchase}/return` | Verified owner of the purchase | Checks the latest unresolved attempt only while the purchase is pending. Redirects to the dashboard with a status message. |
+| `GET /membership` and `GET /membership?category=…` | Anyone | Shows the categories or available plans in a category. |
+| `GET /checkout/start?plan_id=…` | Anyone | Validates the selected published plan and sends the buyer to checkout or account creation. |
+| `GET /checkout?plan_id=…` | Verified buyer | Shows the plan, terms, and any children the buyer can select. |
+| `POST /checkout` | Verified buyer | Records acceptance and creates or reuses a purchase for each recipient. Starts payment or opens the first payment screen. |
+| `GET /checkout/{checkout}/purchases/{purchase}/pay` | Verified owner of the purchase | Shows the payment screen. An already paid purchase goes to the return route. Other closed purchases go to the dashboard. |
+| `POST /checkout/{checkout}/purchases/{purchase}/pay` | Verified owner of the purchase | Starts or resumes Mollie checkout. Returns `409 Conflict` unless the purchase is pending. |
+| `DELETE /checkout/{checkout}/purchases/{purchase}/pay` | Verified owner of the purchase | Cancels an unpaid recurring checkout after checking any payment attempts. Success redirects to `/membership`. |
+| `GET /checkout/{checkout}/purchases/{purchase}/return` | Verified owner of the purchase | Checks the latest unresolved attempt only while the purchase is pending. After confirmation, continues the original checkout or returns to the dashboard. |
+
+## Checkout sequence
+
+This example follows a verified buyer starting a new recurring payment. Each endpoint has its own column.
+For payment and return URLs, `…` stands for `/checkout/{checkout}/purchases/{purchase}`.
+
+```mermaid
+flowchart TD
+    accTitle: From accepting terms to paid access
+    accDescr: A failed checkout can be retried. After payment, Laravel verifies the charge before granting access and arranging renewals.
+    selectPlan["Choose a plan and accept terms"] --> count{"Multiple purchases?"}
+    count -->|Yes| screen["Review each payment"] --> create["Start hosted payment"]
+    count -->|No| create
+    create -->|Provider error| failed["Checkout failed: retry later"]
+    create -->|Link ready| pay["Pay at Mollie"]
+    pay --> verify{"Webhook or return confirms an eligible first payment?"}
+    verify -->|No| wait["Wait for confirmation or review"]
+    verify -->|Yes| grant["Save access and pending subscription"]
+    grant --> schedule["Request the renewal schedule"]
+    classDef request fill:transparent,stroke:#3b82f6,stroke-width:3px
+    classDef work fill:transparent,stroke:#8b5cf6,stroke-width:3px
+    class selectPlan,screen,pay request
+    class count,create,verify,schedule work
+    style grant fill:transparent,stroke:#16a34a,stroke-width:3px
+    style failed fill:transparent,stroke:#ef4444,stroke-width:3px
+    style wait fill:transparent,stroke:#d97706,stroke-width:3px
+```
+
+```mermaid
+sequenceDiagram
+    accTitle: From plan selection to the first period of training access
+    accDescr: The webhook verifies payment independently. The browser checks a pending purchase and skips a confirmed one.
+    actor Payer
+    participant Start as GET<br/>/checkout/start
+    participant Review as GET<br/>/checkout
+    participant Store as POST<br/>/checkout
+    participant Pay as GET<br/>…/pay
+    participant Begin as POST<br/>…/pay
+    participant Return as GET<br/>…/return
+    participant Hook as POST<br/>/billing/mollie/webhook
+    participant Service as Laravel<br/>payment service
+    participant Mollie
+
+    rect rgba(59, 130, 246, 0.15)
+        Payer->>Start: Choose plan
+        Start-->>Payer: Redirect
+        Payer->>Review: Open checkout
+        Review-->>Payer: Show plan, price and terms
+        Payer->>Store: Select members and accept terms
+        Store->>Store: Check the signed terms under lock
+        break Agreement changed
+            Store-->>Payer: Review the updated terms and accept again
+        end
+        Store->>Store: Save new purchases in order and keep resumed purchases in their original checkout
+        alt One purchase
+            Store->>Service: Start payment directly
+        else Multiple purchases
+            Store-->>Payer: Redirect to the first purchase
+            Payer->>Pay: Open payment page
+            Pay-->>Payer: Show member and amount
+            Payer->>Begin: Continue to payment
+            Begin->>Service: Start this member's payment
+        end
+    end
+    rect rgba(139, 92, 246, 0.15)
+        Service->>Mollie: Create customer if needed
+        Service->>Mollie: Start first payment
+    end
+    break Customer or payment creation fails
+        rect rgba(239, 68, 68, 0.15)
+            Service-->>Payer: Show retry instructions
+        end
+    end
+    rect rgba(59, 130, 246, 0.15)
+        Mollie-->>Service: Payment ID and checkout URL
+        Service->>Service: Save payment reference
+        Service-->>Payer: Redirect to hosted checkout
+        Payer->>Mollie: Pay and authorize future charges
+    end
+
+    rect rgba(139, 92, 246, 0.15)
+        Note over Return,Mollie: Either path can run first. Both can run for the same payment.
+        par Mollie sends a webhook
+            Mollie->>Hook: Payment ID
+            Hook--)Service: Queue verification
+            Hook-->>Mollie: 200 OK
+        and Payer returns to the site
+            Payer->>Return: Open the purchase return URL
+            opt Purchase still pending with an unresolved attempt
+                Return->>Service: Verify the latest unresolved payment
+            end
+        end
+        Service->>Mollie: Fetch payment by ID
+        Mollie-->>Service: Status, amount, currency and customer
+    end
+
+    alt Matching paid first charge and eligible purchase
+        rect rgba(22, 163, 74, 0.15)
+            Service->>Service: Commit confirmation, access and pending subscription
+        end
+        rect rgba(139, 92, 246, 0.15)
+            Service->>Mollie: Create subscription
+            Mollie-->>Service: Subscription ID, status and optional nextPaymentDate
+            Service->>Service: Check the first charge date and save the setup outcome
+        end
+    else Payment still processing or flagged for review
+        rect rgba(217, 119, 6, 0.15)
+            Service->>Service: Keep the payment status without granting access
+        end
+    end
+```
 
 ## Hosted payment attempts
 

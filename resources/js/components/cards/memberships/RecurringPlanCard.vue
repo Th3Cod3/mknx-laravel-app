@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
+import { VBtn } from 'vuetify/components';
+
 import { usePlanDisplay } from '@/composables/memberships/usePlanDisplay';
 
 import { formatCurrency } from '@/lib/formatters/number';
 import type { Plan } from '@/types/memberships';
+import { start as startCheckout } from '@/wayfinder/routes/checkout';
 
 const { plan } = defineProps<{
   plan: Plan;
@@ -33,5 +37,11 @@ const card = usePlanDisplay(() => plan);
         <VChip prepend-icon="mdi-calendar-refresh" color="primary" variant="tonal"> Recurring subscription </VChip>
       </div>
     </VCardText>
+
+    <VCardActions>
+      <Link :as="VBtn" :href="startCheckout({ query: { plan_id: plan.id } })" color="primary" variant="flat">
+        Choose {{ plan.name }}
+      </Link>
+    </VCardActions>
   </VCard>
 </template>

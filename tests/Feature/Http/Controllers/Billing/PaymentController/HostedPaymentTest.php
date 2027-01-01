@@ -34,7 +34,7 @@ function hostedPurchase(User $buyer, string $kind = 'recurring'): Purchase
     ];
     $plan = Plan::create([...$details, 'name' => 'Training', 'audience' => 'adult']);
 
-    return Purchase::create([
+    $purchase = Purchase::create([
         ...$details,
         'buyer_user_id' => $buyer->id,
         'person_id' => $buyer->person_id,
@@ -42,6 +42,9 @@ function hostedPurchase(User $buyer, string $kind = 'recurring'): Purchase
         'plan_name' => $plan->name,
         'checkout_token' => (string) Str::uuid(),
     ]);
+    createOriginalCheckout($purchase);
+
+    return $purchase;
 }
 
 function hostedCharge(string $status, string $id = 'tr_hosted'): MockResponse
@@ -63,13 +66,23 @@ it('allows only the verified buyer to view, start, cancel or return from a payme
     $client = MollieApiClient::fake();
     app()->instance(MollieApiClient::class, $client);
 
-    $this->get(route('checkout.pay', $purchase))->assertRedirect(route('login'));
-    $this->actingAs(User::factory()->unverified()->create())->post(route('checkout.begin', $purchase))
+    $this->get(route('checkout.pay', [$purchase->checkout_id, $purchase]))
+        ->assertRedirect(route('login'));
+    $this->actingAs(User::factory()
+        ->unverified()
+        ->create())
+        ->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
         ->assertRedirect(route('verification.notice'));
-    $this->actingAs(User::factory()->create())->get(route('checkout.pay', $purchase))->assertForbidden();
-    $this->post(route('checkout.begin', $purchase))->assertForbidden();
-    $this->delete(route('checkout.cancel', $purchase))->assertForbidden();
-    $this->get(route('checkout.return', $purchase))->assertForbidden();
+    $this->actingAs(User::factory()
+        ->create())
+        ->get(route('checkout.pay', [$purchase->checkout_id, $purchase]))
+        ->assertForbidden();
+    $this->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
+        ->assertForbidden();
+    $this->delete(route('checkout.cancel', [$purchase->checkout_id, $purchase]))
+        ->assertForbidden();
+    $this->get(route('checkout.return', [$purchase->checkout_id, $purchase]))
+        ->assertForbidden();
     $client->assertSentCount(0);
 });
 
@@ -79,7 +92,8 @@ it('shows the saved price and billing interval without exposing checkout credent
     $purchase = hostedPurchase($buyer);
     $purchase->plan->update(['price' => '50.00', 'billing_interval' => '1 month']);
 
-    $this->actingAs($buyer)->get(route('checkout.pay', $purchase))
+    $this->actingAs($buyer)
+        ->get(route('checkout.pay', [$purchase->checkout_id, $purchase]))
         ->assertInertia(fn (Assert $page) => $page->component('billing/Payment')
             ->where('purchase.price', '40.00')
             ->where('purchase.billing_interval', '2 weeks')
@@ -95,7 +109,7 @@ it('reuses the hosted link and verifies a one-time payment once across return an
         CreatePaymentRequest::class => static function (PendingRequest $request) use ($purchase): MockResponse {
             $payload = json_decode((string) $request->createPsrRequest()->getBody(), true, flags: JSON_THROW_ON_ERROR);
             expect($payload['amount']['value'])->toBe('40.00');
-            expect($payload['redirectUrl'])->toBe(route('checkout.return', $purchase));
+            expect($payload['redirectUrl'])->toBe(route('checkout.return', [$purchase->checkout_id, $purchase]));
             expect($payload['webhookUrl'])->toBe(route('billing.mollie.webhook'));
 
             return hostedCharge('open');
@@ -105,16 +119,19 @@ it('reuses the hosted link and verifies a one-time payment once across return an
     app()->instance(MollieApiClient::class, $client);
 
     $this->actingAs($buyer);
-    $this->delete(route('checkout.cancel', $purchase))->assertConflict();
+    $this->delete(route('checkout.cancel', [$purchase->checkout_id, $purchase]))
+        ->assertConflict();
     foreach ([1, 2] as $attempt) {
-        $this->post(route('checkout.begin', $purchase), ['price' => '1.00'], ['X-Inertia' => 'true'])
+        $this->post(route('checkout.begin', [$purchase->checkout_id, $purchase]), ['price' => '1.00'], ['X-Inertia' => 'true'])
             ->assertConflict()->assertHeader('X-Inertia-Location', 'https://www.mollie.com/checkout/hosted');
     }
     $this->assertDatabaseEmpty('access_grants');
-    $this->get(route('checkout.return', $purchase))->assertRedirect(route('dashboard'));
+    $this->get(route('checkout.return', [$purchase->checkout_id, $purchase]))
+        ->assertRedirect(route('dashboard'));
     expect($purchase->refresh()->status)->toBe('paid');
     $this->post(route('billing.mollie.webhook'), ['id' => 'tr_hosted'])->assertOk();
-    $this->post(route('checkout.begin', $purchase))->assertConflict();
+    $this->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
+        ->assertConflict();
     $this->assertDatabaseCount('payment_references', 1);
     $this->assertDatabaseCount('access_grants', 1);
     $client->assertSentCount(4);
@@ -127,7 +144,9 @@ it('blocks another one-time payment while the previous attempt is unresolved', f
     $client = MollieApiClient::fake([GetPaymentRequest::class => hostedCharge($status, 'tr_existing')], true);
     app()->instance(MollieApiClient::class, $client);
 
-    $this->actingAs($buyer)->post(route('checkout.begin', $purchase))->assertSessionHasErrors('payment');
+    $this->actingAs($buyer)
+        ->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
+        ->assertSessionHasErrors('payment');
 
     $this->assertDatabaseCount('payment_references', 1);
     $client->assertSentCount(1);
@@ -152,7 +171,9 @@ it('replaces a closed one-time link after a missed webhook', function (string $s
     ], true);
     app()->instance(MollieApiClient::class, $client);
 
-    $this->actingAs($buyer)->post(route('checkout.begin', $purchase))->assertRedirect('https://www.mollie.com/checkout/hosted');
+    $this->actingAs($buyer)
+        ->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
+        ->assertRedirect('https://www.mollie.com/checkout/hosted');
 
     expect($previous->refresh()->status)->toBe($status);
     expect($purchase->payments()->count())->toBe(2);
@@ -171,7 +192,9 @@ it('keeps the previous payment reserved when Mollie returns a different payment'
     $client = MollieApiClient::fake([GetPaymentRequest::class => hostedCharge('expired', 'tr_other')], true);
     app()->instance(MollieApiClient::class, $client);
 
-    $this->actingAs($buyer)->post(route('checkout.begin', $purchase))->assertSessionHasErrors('payment');
+    $this->actingAs($buyer)
+        ->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
+        ->assertSessionHasErrors('payment');
     expect($purchase->payments()->sole()->status)->toBe('open');
     $client->assertSentCount(1);
 });
@@ -183,8 +206,11 @@ it('confirms a missed one-time payment on retry and returns without another look
     $client = MollieApiClient::fake([GetPaymentRequest::class => hostedCharge('paid')], true);
     app()->instance(MollieApiClient::class, $client);
 
-    $this->actingAs($buyer)->post(route('checkout.begin', $purchase))->assertRedirect(route('checkout.return', $purchase));
-    $this->get(route('checkout.return', $purchase))->assertRedirect(route('dashboard'))
+    $this->actingAs($buyer)
+        ->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
+        ->assertRedirect(route('checkout.return', [$purchase->checkout_id, $purchase]));
+    $this->get(route('checkout.return', [$purchase->checkout_id, $purchase]))
+        ->assertRedirect(route('dashboard'))
         ->assertInertiaFlash('toast.type', 'success');
 
     expect($purchase->refresh()->status)->toBe('paid');
@@ -206,8 +232,11 @@ it('keeps an unverifiable link reserved and lets the webhook confirm the payment
     ], true);
     app()->instance(MollieApiClient::class, $client);
 
-    $this->actingAs($buyer)->post(route('checkout.begin', $purchase))->assertSessionHasErrors('payment');
-    $this->get(route('checkout.return', $purchase))->assertRedirect(route('dashboard'))
+    $this->actingAs($buyer)
+        ->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
+        ->assertSessionHasErrors('payment');
+    $this->get(route('checkout.return', [$purchase->checkout_id, $purchase]))
+        ->assertRedirect(route('dashboard'))
         ->assertInertiaFlash('toast.type', 'info');
     expect($purchase->refresh()->status)->toBe('pending');
     expect($purchase->payments()->sole()->status)->toBe('open');
@@ -237,11 +266,13 @@ it('retries creation with the same key without exposing provider errors', functi
     $responses[CreatePaymentRequest::class] ??= hostedCharge('open');
     app()->instance(MollieApiClient::class, MollieApiClient::fake($responses, true));
 
-    $this->actingAs($buyer)->post(route('checkout.begin', $purchase))
+    $this->actingAs($buyer)
+        ->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
         ->assertSessionHasErrors(['payment' => 'Could not reach Mollie. Please try this checkout again later.']);
     expect($purchase->refresh()->status)->toBe('pending');
     $this->assertDatabaseEmpty('payment_references');
-    $this->post(route('checkout.begin', $purchase))->assertRedirect('https://www.mollie.com/checkout/hosted');
+    $this->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
+        ->assertRedirect('https://www.mollie.com/checkout/hosted');
     expect($keys[0])->not->toBeEmpty()->toBe($keys[1]);
     $this->assertDatabaseCount('payment_references', 1);
 })->with([CreateCustomerRequest::class, CreatePaymentRequest::class]);
@@ -263,9 +294,13 @@ it('starts a first payment for the payer and cancels only after Mollie confirms'
     ], true);
     app()->instance(MollieApiClient::class, $client);
 
-    $this->actingAs($buyer)->post(route('checkout.begin', $purchase))->assertRedirect('https://www.mollie.com/checkout/hosted');
-    $this->delete(route('checkout.cancel', $purchase))->assertRedirect(route('membership'));
-    $this->post(route('checkout.begin', $purchase))->assertConflict();
+    $this->actingAs($buyer)
+        ->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
+        ->assertRedirect('https://www.mollie.com/checkout/hosted');
+    $this->delete(route('checkout.cancel', [$purchase->checkout_id, $purchase]))
+        ->assertRedirect(route('membership'));
+    $this->post(route('checkout.begin', [$purchase->checkout_id, $purchase]))
+        ->assertConflict();
     expect($purchase->refresh()->status)->toBe('canceled');
     expect($purchase->payments()->sole()->status)->toBe('canceled');
     $this->assertDatabaseEmpty('access_grants');
@@ -278,7 +313,9 @@ it('lets the buyer cancel before opening Mollie', function () {
     $client = MollieApiClient::fake();
     app()->instance(MollieApiClient::class, $client);
 
-    $this->actingAs($buyer)->delete(route('checkout.cancel', $purchase))->assertRedirect(route('membership'));
+    $this->actingAs($buyer)
+        ->delete(route('checkout.cancel', [$purchase->checkout_id, $purchase]))
+        ->assertRedirect(route('membership'));
     expect($purchase->refresh()->status)->toBe('canceled');
     $client->assertSentCount(0);
 });

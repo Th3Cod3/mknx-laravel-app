@@ -30,6 +30,24 @@ class Plan extends Model
         'active',
     ];
 
+    public function termsSignature(): string
+    {
+        $terms = $this->only([
+            'id',
+            'kind',
+            'audience',
+            'price',
+            'currency',
+            'billing_interval',
+            'duration_days',
+            'visits',
+            'weekly_limit',
+            'terms',
+        ]);
+
+        return hash_hmac('sha256', json_encode($terms, JSON_THROW_ON_ERROR), app('encrypter')->getKey());
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->logFillable()->logOnlyDirty();

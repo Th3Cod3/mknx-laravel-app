@@ -11,6 +11,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class PlanResource extends JsonResource
 {
+    public static $wrap;
+
     /**
      * @return array{
      *     id: string,

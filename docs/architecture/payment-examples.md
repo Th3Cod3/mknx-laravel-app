@@ -46,9 +46,9 @@ sequenceDiagram
     participant DB as Database
     participant Mollie
     rect rgba(59, 130, 246, 0.15)
-        Buyer->>Pay: GET /checkout/purchases/{purchase}/pay
+        Buyer->>Pay: GET /checkout/{checkout}/purchases/{purchase}/pay
         Pay-->>Buyer: Show recipient and €40
-        Buyer->>Pay: POST /checkout/purchases/{purchase}/pay
+        Buyer->>Pay: POST /checkout/{checkout}/purchases/{purchase}/pay
     end
     rect rgba(139, 92, 246, 0.15)
         Pay->>Service: start(purchase)
@@ -61,7 +61,7 @@ sequenceDiagram
     rect rgba(59, 130, 246, 0.15)
         Pay-->>Buyer: Redirect to Mollie
         Buyer->>Mollie: Pay €40
-        Buyer->>Pay: GET /checkout/purchases/{purchase}/return
+        Buyer->>Pay: GET /checkout/{checkout}/purchases/{purchase}/return
     end
     rect rgba(139, 92, 246, 0.15)
         Pay->>Service: sync(tr_first)
@@ -120,7 +120,7 @@ sequenceDiagram
     participant DB as Database
     participant Mollie
     rect rgba(59, 130, 246, 0.15)
-        Buyer->>Pay: POST /checkout/purchases/{purchase}/pay
+        Buyer->>Pay: POST /checkout/{checkout}/purchases/{purchase}/pay
         Pay->>Service: start(purchase)
     end
     rect rgba(139, 92, 246, 0.15)
@@ -194,7 +194,7 @@ sequenceDiagram
     participant DB as Database
     participant Mollie
     rect rgba(59, 130, 246, 0.15)
-        Buyer->>Pay: POST /checkout/purchases/{purchase}/pay
+        Buyer->>Pay: POST /checkout/{checkout}/purchases/{purchase}/pay
         Pay->>Service: start(purchase)
     end
     rect rgba(139, 92, 246, 0.15)
@@ -208,7 +208,7 @@ sequenceDiagram
             Service->>DB: Recheck paid purchase under lock
             Service-->>Pay: Local return URL
             Pay-->>Buyer: Redirect to return route
-            Buyer->>Pay: GET /checkout/purchases/{purchase}/return
+            Buyer->>Pay: GET /checkout/{checkout}/purchases/{purchase}/return
             Pay-->>Buyer: Confirm without another lookup
         end
     else Provider unavailable
@@ -426,7 +426,7 @@ sequenceDiagram
     participant DB as Database
     participant Mollie
     rect rgba(59, 130, 246, 0.15)
-        Buyer->>Pay: DELETE /checkout/purchases/{purchase}/pay
+        Buyer->>Pay: DELETE /checkout/{checkout}/purchases/{purchase}/pay
         Pay->>Checkout: cancel(purchase)
     end
     rect rgba(139, 92, 246, 0.15)
@@ -502,7 +502,7 @@ sequenceDiagram
     participant Checkout as CheckoutLifecycle
     participant DB as Database
     rect rgba(59, 130, 246, 0.15)
-        Buyer->>Pay: POST /checkout/purchases/{purchase}/pay
+        Buyer->>Pay: POST /checkout/{checkout}/purchases/{purchase}/pay
         Pay->>Service: start(purchase)
     end
     rect rgba(139, 92, 246, 0.15)

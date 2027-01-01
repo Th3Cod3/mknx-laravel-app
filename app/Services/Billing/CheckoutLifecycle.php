@@ -6,6 +6,7 @@ use App\Enums\Memberships\PlanKind;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\PaymentReference;
 use App\Models\Members\Person;
+use App\Models\Memberships\Plan;
 use App\Models\Memberships\Purchase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -29,11 +30,80 @@ class CheckoutLifecycle
             ->findOrFail($personId);
     }
 
-    public function hasSubscription(Person $person): bool
+    /**
+     * Return the reason a membership is blocked, or null if these access rules allow it.
+     * Stamp cards are independent. An active or pending subscription blocks both membership
+     * types, and access left after cancellation can still prevent a switch to a fixed term.
+     */
+    public function membershipConflict(Person $person, PlanKind $kind): ?string
     {
-        return $person->billingSubscriptions()
+        if ($kind === PlanKind::StampCard) {
+            return null;
+        }
+
+        $hasSubscription = $person->billingSubscriptions()
             ->whereIn('billing_subscriptions.status', ['active', 'pending'])
             ->exists();
+        if ($hasSubscription) {
+            return $kind === PlanKind::Fixed
+                ? 'This member already has an active or pending subscription. You can buy a fixed-duration membership once the subscription ends.'
+                : 'This member already has an active or pending subscription. Contact staff before starting another.';
+        }
+
+        $otherKind = $kind === PlanKind::Recurring ? PlanKind::Fixed : PlanKind::Recurring;
+        $hasOtherMembership = $person->accessGrants()
+            ->active()
+            ->where('kind', $otherKind)
+            ->exists();
+        if (!$hasOtherMembership) {
+            return null;
+        }
+
+        return $kind === PlanKind::Recurring
+            ? 'This member has an active fixed-duration membership. You can extend it now or wait until it expires to buy a recurring subscription.'
+            : 'This member still has access from a subscription. You can buy a fixed-duration membership once that access expires.';
+    }
+
+    /**
+     * With the member locked, close expired or failed checkouts before looking for a match.
+     * Only the same buyer can resume a single pending checkout with unchanged plan terms.
+     *
+     * @throws ValidationException if an existing checkout blocks a new purchase and cannot be resumed
+     *
+     * @return Purchase|null the matching purchase, or null when no checkout remains reserved
+     */
+    public function resumeRecurring(Person $person, string $buyerId, Plan $plan): ?Purchase
+    {
+        $pending = Purchase::query()
+            ->where('person_id', $person->id)
+            ->where('kind', PlanKind::Recurring)
+            ->whereIn('status', ['pending', 'requires_review'])
+            ->orderBy('id')
+            ->get();
+        $resume = null;
+        foreach ($pending as $purchase) {
+            if ($purchase->status === 'requires_review') {
+                throw ValidationException::withMessages(['plan_id' => 'Please contact staff about this member’s existing checkout.']);
+            }
+
+            if ($this->closeUnpaid($purchase, false)) {
+                continue;
+            }
+
+            if ($purchase->buyer_user_id !== $buyerId) {
+                throw ValidationException::withMessages(['plan_id' => 'This member already has a pending checkout.']);
+            }
+
+            if ($resume || $purchase->plan_id !== $plan->id || $purchase->price !== $plan->price
+                || $purchase->billing_interval !== $plan->billing_interval
+                || $purchase->terms !== $plan->terms || $purchase->weekly_limit !== $plan->weekly_limit) {
+                throw ValidationException::withMessages(['plan_id' => 'Cancel the previous checkout before changing plans.']);
+            }
+
+            $resume = $purchase;
+        }
+
+        return $resume;
     }
 
     /**

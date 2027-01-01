@@ -47,9 +47,16 @@ class MollieCheckoutService
     public function start(Purchase $purchase): string
     {
         try {
+            $checkoutId = $purchase->buyerCheckoutId();
+            if ($checkoutId === null) {
+                throw ValidationException::withMessages(['payment' => 'This purchase has no valid checkout. Contact staff for help.']);
+            }
+
+            // Reusing a Mollie payment key requires the same return URL, even after resuming in a different checkout.
+            $returnUrl = route('checkout.return', [$checkoutId, $purchase]);
             $verifiedId = $this->verifyOneTimeAttempt($purchase);
 
-            return $this->startCheckout($purchase, $verifiedId);
+            return $this->startCheckout($purchase, $verifiedId, $returnUrl);
         } catch (MollieException) {
             throw ValidationException::withMessages(['payment' => 'Could not reach Mollie. Please try this checkout again later.']);
         }
@@ -152,22 +159,24 @@ class MollieCheckoutService
                 return new PaymentSyncResult(WebhookStatus::Duplicate, $payment->id, subscriptionId: $subscriptionId);
             }
 
-            if ($purchase->kind === PlanKind::Recurring) {
-                if ($paid && ($purchase->status !== 'pending' || $this->checkoutLifecycle->hasSubscription($person))) {
+            if ($paid && $purchase->kind !== PlanKind::StampCard) {
+                $closedCheckout = $purchase->kind === PlanKind::Recurring && $purchase->status !== 'pending';
+                if ($closedCheckout || $this->checkoutLifecycle->membershipConflict($person, $purchase->kind) !== null) {
                     $payment->update(['status' => 'requires_review']);
                     if ($purchase->status !== 'paid') {
                         $purchase->update(['status' => 'requires_review']);
                     }
-                    Log::warning('Duplicate first subscription payment requires manual review.', [
+                    Log::warning('Conflicting membership payment requires manual review.', [
                         'purchase_id' => $purchase->id, 'mollie_payment_id' => $paymentId,
                     ]);
 
                     return new PaymentSyncResult(WebhookStatus::RequiresReview, $payment->id, 'membership_conflict');
                 }
+            }
 
-                if (in_array($payment->status, CheckoutLifecycle::TERMINAL_FAILURES, true)) {
-                    return new PaymentSyncResult(WebhookStatus::Ignored, $payment->id, 'closed_attempt');
-                }
+            if ($purchase->kind === PlanKind::Recurring
+                && in_array($payment->status, CheckoutLifecycle::TERMINAL_FAILURES, true)) {
+                return new PaymentSyncResult(WebhookStatus::Ignored, $payment->id, 'closed_attempt');
             }
 
             $payment->update(['status' => $remote->status]);
@@ -234,6 +243,14 @@ class MollieCheckoutService
             return null;
         }
 
+        if ($purchase->kind === PlanKind::Fixed) {
+            $person = $purchase->person ?? throw new LogicException('Purchase is missing its recipient.');
+            $conflict = $this->checkoutLifecycle->membershipConflict($person, $purchase->kind);
+            if ($conflict !== null) {
+                throw ValidationException::withMessages(['payment' => $conflict]);
+            }
+        }
+
         if ($attempt->provider !== 'mollie' || $attempt->resource_type !== 'payment'
             || $attempt->status === 'requires_review' || $attempt->billing_subscription_id !== null) {
             throw ValidationException::withMessages(['payment' => 'This payment requires staff review.']);
@@ -253,15 +270,20 @@ class MollieCheckoutService
      * When all recurring attempts have closed, return null from the transaction so the purchase
      * closure commits before the validation error tells the buyer to select a plan again.
      */
-    private function startCheckout(Purchase $purchase, ?string $verifiedId): string
+    private function startCheckout(Purchase $purchase, ?string $verifiedId, string $returnUrl): string
     {
-        $url = DB::transaction(function () use ($purchase, $verifiedId): ?string {
+        $url = DB::transaction(function () use ($purchase, $verifiedId, $returnUrl): ?string {
             $person = $this->checkoutLifecycle->lockMember($purchase->person_id);
             $purchase = Purchase::query()
                 ->lockForUpdate()
                 ->findOrFail($purchase->id);
             if ($purchase->status === 'paid' && $verifiedId !== null) {
-                return route('checkout.return', $purchase);
+                return $returnUrl;
+            }
+
+            $conflict = $this->checkoutLifecycle->membershipConflict($person, $purchase->kind);
+            if ($conflict !== null) {
+                throw ValidationException::withMessages(['payment' => $conflict]);
             }
 
             if ($purchase->status !== 'pending') {
@@ -269,7 +291,7 @@ class MollieCheckoutService
             }
 
             if ($purchase->kind !== PlanKind::Recurring) {
-                return $this->startPayment($purchase, $verifiedId);
+                return $this->startPayment($purchase, $returnUrl, $verifiedId);
             }
 
             $hasOtherCheckout = Purchase::query()
@@ -278,7 +300,7 @@ class MollieCheckoutService
                 ->where('id', '!=', $purchase->id)
                 ->whereIn('status', ['pending', 'requires_review'])
                 ->exists();
-            if ($hasOtherCheckout || $this->checkoutLifecycle->hasSubscription($person)) {
+            if ($hasOtherCheckout) {
                 throw ValidationException::withMessages(['payment' => 'This checkout is no longer available. Contact staff for help.']);
             }
 
@@ -286,7 +308,7 @@ class MollieCheckoutService
                 return null;
             }
 
-            return $this->startPayment($purchase);
+            return $this->startPayment($purchase, $returnUrl);
         });
 
         return $url ?? throw ValidationException::withMessages(['payment' => 'This payment has closed. Select your plan again.']);
@@ -312,7 +334,7 @@ class MollieCheckoutService
      *
      * @see ../../../docs/architecture/payment-examples.md#lost-payment-creation-response
      */
-    private function startPayment(Purchase $purchase, ?string $verifiedId = null): string
+    private function startPayment(Purchase $purchase, string $returnUrl, ?string $verifiedId = null): string
     {
         $this->assertConfigured();
         $existing = $this->unresolvedAttempt($purchase);
@@ -347,7 +369,7 @@ class MollieCheckoutService
             ->send(new CreatePaymentRequest(
                 description: $purchase->plan_name . ' — ' . $person->name,
                 amount: $this->money($purchase),
-                redirectUrl: route('checkout.return', $purchase),
+                redirectUrl: $returnUrl,
                 webhookUrl: route('billing.mollie.webhook'),
                 metadata: ['purchase_id' => $purchase->id],
                 sequenceType: $customer ? 'first' : null,

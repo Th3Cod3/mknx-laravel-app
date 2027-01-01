@@ -6,7 +6,7 @@
   the payer’s customer record (`cst_…`) or a recurring schedule (`sub_…`).
 - **Tracing checkout creation?** Find `POST /payments` in the [Mollie API list][api-guide].
   If the response was lost, check [which key Laravel sends on the next attempt][key-guide].
-- **Following a buyer back from Mollie?** Compare `GET /checkout/purchases/{purchase}/return`
+- **Following a buyer back from Mollie?** Compare `GET /checkout/{checkout}/purchases/{purchase}/return`
   with `POST /billing/mollie/webhook` to see [who sends each request and which ID it carries][return-guide].
 - **Investigating a webhook?** Compare the request with the [example payload][payload-guide],
   then [look up the payment ID in the request log][log-guide] to check the worker’s result.
@@ -58,7 +58,7 @@ card uses suffix `-1`. The key alone cannot tell Laravel whether the buyer paid.
 | Laravel route | Caller | What happens |
 | --- | --- | --- |
 | `POST /billing/mollie/webhook` | Mollie, using `webhookUrl` | Sends a payment `id`. Laravel queues verification and acknowledges the notification. A `200 OK` confirms receipt only. |
-| `GET /checkout/purchases/{purchase}/return` | The buyer’s browser, using `redirectUrl` | The verified buyer returns with the local purchase UUID. Only a pending purchase with an unresolved attempt needs a lookup. |
+| `GET /checkout/{checkout}/purchases/{purchase}/return` | The buyer’s browser, using `redirectUrl` | The verified buyer returns with the checkout and purchase UUIDs. Only a pending purchase with an unresolved attempt needs a lookup. |
 
 Either request can arrive first. An already paid purchase needs no further lookup on return.
 If the return lookup fails, the webhook can still run the same [verification code][verification-stack].

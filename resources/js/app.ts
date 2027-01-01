@@ -28,7 +28,9 @@ void createInertiaApp({
         return PublicLayout;
       case name === 'auth/Impersonation':
         return AppLayout;
-      case name.startsWith('auth/') || name === 'billing/Payment':
+      case name.startsWith('auth/') ||
+        name === 'memberships/Checkout' ||
+        name === 'billing/Payment':
         return FocusLayout;
       case name.startsWith('settings/'):
         return [AppLayout, SettingsLayout];

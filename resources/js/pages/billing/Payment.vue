@@ -17,7 +17,7 @@ defineOptions({
   },
 });
 
-const { purchase } = defineProps<Pick<Inertia.Pages.Billing.Payment, 'purchase'>>();
+const { purchase, checkoutId } = defineProps<Pick<Inertia.Pages.Billing.Payment, 'purchase' | 'checkoutId'>>();
 const page = usePage();
 const form = useForm({});
 const confirmingCancellation = ref(false);
@@ -51,11 +51,11 @@ watch(
 );
 
 function pay() {
-  form.post(begin.url(purchase.id));
+  form.post(begin.url([checkoutId, purchase.id]));
 }
 
 function cancelCheckout() {
-  form.delete(cancel.url(purchase.id), {
+  form.delete(cancel.url([checkoutId, purchase.id]), {
     onFinish: () => {
       confirmingCancellation.value = false;
     },

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { Component } from 'vue';
+import { computed, type Component } from 'vue';
 
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { VBtn } from 'vuetify/components';
 
 import FixedPlanCard from '@/components/cards/memberships/FixedPlanCard.vue';
@@ -17,11 +17,11 @@ type Category = 'stamp_card' | 'subscription' | 'kids';
 
 defineOptions({
   layout: {
-    breadcrumbs: [{ title: 'Memberships', href: membership() }],
+    breadcrumbs: [{ title: 'Plans & passes', href: membership() }],
   },
 });
 
-defineProps<{
+const { category } = defineProps<{
   category: Category;
   plans: { data: Plan[] };
 }>();
@@ -30,11 +30,22 @@ const headings: Record<Category, string> = {
   subscription: 'Memberships',
   kids: 'Kids memberships',
 };
+const selectionLabels: Record<Category, string> = {
+  stamp_card: 'a stamp card',
+  subscription: 'a membership',
+  kids: 'a Kids membership',
+};
+const page = usePage();
 const planCards: Record<string, Component> = {
   stamp_card: StampCardPlanCard,
   recurring: RecurringPlanCard,
   fixed: FixedPlanCard,
 };
+
+const description = computed(() => {
+  const prompt = `Choose ${selectionLabels[category]} to continue to checkout.`;
+  return page.props.auth.user ? prompt : `${prompt} You'll log in or create an account in the next step.`;
+});
 </script>
 
 <template>
@@ -53,7 +64,7 @@ const planCards: Record<string, Component> = {
         All access categories
       </Link>
 
-      <Heading :title="headings[category]" />
+      <Heading :title="headings[category]" :description="description" />
     </div>
 
     <VAlert v-if="plans.data.length === 0" type="info" variant="tonal">

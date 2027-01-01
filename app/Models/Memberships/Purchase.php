@@ -27,6 +27,8 @@ class Purchase extends Model
         'buyer_user_id',
         'person_id',
         'plan_id',
+        'checkout_id',
+        'checkout_position',
         'checkout_token',
         'plan_name',
         'terms',
@@ -62,6 +64,17 @@ class Purchase extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    /** @return BelongsTo<Checkout, $this> */
+    public function checkout(): BelongsTo
+    {
+        return $this->belongsTo(Checkout::class);
+    }
+
+    public function buyerCheckoutId(): ?string
+    {
+        return $this->checkout?->buyer_user_id === $this->buyer_user_id ? $this->checkout_id : null;
     }
 
     /** @return HasMany<PaymentReference, $this> */

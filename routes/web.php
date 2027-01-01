@@ -4,6 +4,8 @@ use App\Http\Controllers\Auth\ImpersonationController;
 use App\Http\Controllers\Billing\MollieWebhookController;
 use App\Http\Controllers\Billing\PaymentController;
 use App\Http\Controllers\Development\ThemePreviewController;
+use App\Http\Controllers\Members\MemberDashboardController;
+use App\Http\Controllers\Memberships\CheckoutController;
 use App\Http\Controllers\Memberships\MembershipController;
 use App\Http\Controllers\Memberships\PlanController;
 use App\Http\Controllers\PublicSite\PublicPageController;
@@ -23,22 +25,34 @@ Route::post('billing/mollie/webhook', [MollieWebhookController::class, 'handle']
     ->middleware([LogMollieWebhook::class, 'throttle:60,1'])
     ->name('billing.mollie.webhook');
 
-Route::delete('impersonation', [ImpersonationController::class, 'destroy'])->middleware('auth')->name('impersonation.destroy');
+Route::delete('impersonation', [ImpersonationController::class, 'destroy'])
+    ->middleware('auth')
+    ->name('impersonation.destroy');
+
+Route::prefix('checkout')->name('checkout.')->group(function () {
+    Route::get('start', [CheckoutController::class, 'start'])->name('start');
+
+    Route::middleware(['auth', 'verified'])->group(function () {
+        Route::get('/', [CheckoutController::class, 'create'])->name('create');
+        Route::post('/', [CheckoutController::class, 'store'])->name('store');
+
+        Route::prefix('{checkout}/purchases/{purchase}')->scopeBindings()->group(function () {
+            Route::get('pay', [PaymentController::class, 'pay'])->name('pay');
+            Route::post('pay', [PaymentController::class, 'begin'])->name('begin');
+            Route::delete('pay', [PaymentController::class, 'cancel'])->name('cancel');
+            Route::get('return', [PaymentController::class, 'complete'])->name('return');
+        });
+    });
+});
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::prefix('checkout/purchases/{purchase}')->name('checkout.')->group(function () {
-        Route::get('pay', [PaymentController::class, 'pay'])->name('pay');
-        Route::post('pay', [PaymentController::class, 'begin'])->name('begin');
-        Route::delete('pay', [PaymentController::class, 'cancel'])->name('cancel');
-        Route::get('return', [PaymentController::class, 'complete'])->name('return');
-    });
-
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    Route::get('dashboard', [MemberDashboardController::class, 'index'])->name('dashboard');
 
     Route::resource('admin/impersonation', ImpersonationController::class)->only(['index', 'store']);
 
     Route::get('development/theme', [ThemePreviewController::class, 'show'])
-        ->middleware(RoleMiddleware::using('admin|developer'))->name('development.theme');
+        ->middleware(RoleMiddleware::using('admin|developer'))
+        ->name('development.theme');
 
     Route::prefix('staff')->group(function () {
         Route::resource('plans', PlanController::class)->only(['index', 'store']);

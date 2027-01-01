@@ -20,6 +20,106 @@ use Tests\TestCase;
 
 uses(TestCase::class, RefreshDatabase::class);
 
+it('preserves the plan selection through registration', function () {
+    $plan = workflowPlan('stamp_card', 'adult');
+    $this->get(route('checkout.start', ['plan_id' => $plan->id]))
+        ->assertRedirect(route('register'))
+        ->assertSessionHas('url.intended', route('checkout.create', ['plan_id' => $plan->id]));
+
+    $this->post(route('register.store'), [
+        'first_name' => 'New',
+        'last_name' => 'buyer',
+        'email' => 'new@example.org',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+    ])
+        ->assertRedirect(route('checkout.create', ['plan_id' => $plan->id], false));
+
+    $this->assertDatabaseHas('people', ['first_name' => 'New', 'last_name' => 'buyer', 'email' => 'new@example.org']);
+});
+
+it('lets an existing buyer log in or skip the account step', function () {
+    $plan = workflowPlan('stamp_card', 'adult');
+    $buyer = User::factory()
+        ->create();
+    $checkoutUrl = route('checkout.create', ['plan_id' => $plan->id]);
+
+    $this->get(route('checkout.start', ['plan_id' => $plan->id]))
+        ->assertRedirect(route('register'));
+    $this->get(route('login'))
+        ->assertOk();
+    $this->post(route('login.store'), ['email' => $buyer->email, 'password' => 'password'])
+        ->assertRedirect($checkoutUrl);
+
+    $this->get(route('checkout.start', ['plan_id' => $plan->id]))
+        ->assertRedirect($checkoutUrl);
+    $this->get($checkoutUrl)
+        ->assertOk();
+});
+
+it('lets a guardian buy for multiple children without merging matching emails', function () {
+    $guardian = User::factory()
+        ->create();
+    $existing = Person::create([
+        'first_name' => 'Other',
+        'last_name' => 'child',
+        'email' => 'child@example.org',
+        'type' => 'child',
+    ]);
+    $plan = workflowPlan('recurring', 'child');
+
+    $this->actingAs($guardian)
+        ->post(route('checkout.store'), [
+            'terms_signature' => $plan->fresh()
+                ->termsSignature(),
+            'plan_id' => $plan->id,
+            'checkout_token' => (string) Str::uuid(),
+            'name' => 'Guardian',
+            'accepted_terms' => true,
+            'children' => [
+                ['first_name' => 'First', 'last_name' => 'child', 'email' => 'child@example.org'],
+                ['first_name' => 'Second', 'last_name' => 'child', 'email' => 'second@example.org'],
+            ],
+        ])
+        ->assertRedirect();
+
+    $this->assertDatabaseCount('purchases', 2);
+    $this->assertDatabaseCount('guardianships', 2);
+    $this->assertDatabaseHas('people', ['id' => $existing->id, 'first_name' => 'Other', 'last_name' => 'child']);
+    $this->assertDatabaseHas('people', [
+        'first_name' => 'First',
+        'last_name' => 'child',
+        'email' => 'child@example.org',
+        'identity_review_status' => 'pending',
+    ]);
+    $this->assertNotNull(
+        Person::where('first_name', 'First')
+            ->where('last_name', 'child')
+            ->firstOrFail()->provisional_email,
+    );
+});
+
+it('prevents a guardian from selecting another family’s child', function () {
+    $buyer = User::factory()
+        ->create();
+    $stranger = Person::create(['first_name' => 'Unknown', 'last_name' => 'child', 'type' => 'child']);
+    $plan = workflowPlan('recurring', 'child');
+
+    $this->actingAs($buyer)
+        ->post(route('checkout.store'), [
+            'terms_signature' => $plan->fresh()
+                ->termsSignature(),
+            'plan_id' => $plan->id,
+            'checkout_token' => (string) Str::uuid(),
+            'name' => 'Buyer',
+            'accepted_terms' => true,
+            'children' => [['id' => $stranger->id]],
+        ])
+        ->assertNotFound();
+
+    $this->assertDatabaseCount('purchases', 0);
+});
+
 it('restricts and logs plan changes', function () {
     $member = User::factory()->create();
     $admin = User::factory()->create();
