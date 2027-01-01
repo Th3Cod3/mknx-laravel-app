@@ -14,7 +14,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use LogicException;
+use Mollie\Api\Exceptions\MollieException;
 use Mollie\Api\Exceptions\NotFoundException;
+use Mollie\Api\Http\Data\Money;
+use Mollie\Api\Http\Requests\CreateCustomerRequest;
+use Mollie\Api\Http\Requests\CreatePaymentRequest;
 use Mollie\Api\Http\Requests\GetPaymentRequest;
 use Mollie\Api\MollieApiClient;
 use Mollie\Api\Resources\Payment;
@@ -24,9 +29,31 @@ class MollieCheckoutService
     public function __construct(
         private readonly MollieApiClient $mollie,
         private readonly MemberAccessService $access,
-        private readonly RecurringCheckout $recurring,
+        private readonly CheckoutLifecycle $checkoutLifecycle,
         private readonly MollieSubscriptionService $subscriptions,
     ) {}
+
+    /**
+     * Decide where to send the buyer after checking any previous payment attempt.
+     *
+     * A retry can confirm a one-time payment missed by the webhook and grant access immediately.
+     *
+     * @throws ValidationException if checkout cannot proceed safely or Mollie is unavailable
+     *
+     * @return string the local return URL if verification recovered a paid purchase, otherwise Mollie's hosted checkout URL
+     *
+     * @see ../../../docs/architecture/payment-examples.md#paid-purchase-after-a-missed-webhook
+     */
+    public function start(Purchase $purchase): string
+    {
+        try {
+            $verifiedId = $this->verifyOneTimeAttempt($purchase);
+
+            return $this->startCheckout($purchase, $verifiedId);
+        } catch (MollieException) {
+            throw ValidationException::withMessages(['payment' => 'Could not reach Mollie. Please try this checkout again later.']);
+        }
+    }
 
     /**
      * Verify a Mollie payment and grant training access once for each eligible paid charge.
@@ -83,7 +110,7 @@ class MollieCheckoutService
 
         $recipient = $checkout->kind === PlanKind::StampCard ? null : $checkout->person_id;
         $result = DB::transaction(function () use ($paymentId, $remote, $recipient): PaymentSyncResult {
-            $person = $recipient ? $this->recurring->lockMember($recipient) : null;
+            $person = $recipient ? $this->checkoutLifecycle->lockMember($recipient) : null;
             $payment = PaymentReference::query()
                 ->where('provider', 'mollie')
                 ->where('resource_type', 'payment')
@@ -126,7 +153,7 @@ class MollieCheckoutService
             }
 
             if ($purchase->kind === PlanKind::Recurring) {
-                if ($paid && ($purchase->status !== 'pending' || $this->recurring->hasSubscription($person))) {
+                if ($paid && ($purchase->status !== 'pending' || $this->checkoutLifecycle->hasSubscription($person))) {
                     $payment->update(['status' => 'requires_review']);
                     if ($purchase->status !== 'paid') {
                         $purchase->update(['status' => 'requires_review']);
@@ -138,7 +165,7 @@ class MollieCheckoutService
                     return new PaymentSyncResult(WebhookStatus::RequiresReview, $payment->id, 'membership_conflict');
                 }
 
-                if (in_array($payment->status, RecurringCheckout::TERMINAL_FAILURES, true)) {
+                if (in_array($payment->status, CheckoutLifecycle::TERMINAL_FAILURES, true)) {
                     return new PaymentSyncResult(WebhookStatus::Ignored, $payment->id, 'closed_attempt');
                 }
             }
@@ -148,9 +175,9 @@ class MollieCheckoutService
                 if (
                     $purchase->kind === PlanKind::Recurring
                     && $purchase->status === 'pending'
-                    && in_array($remote->status, RecurringCheckout::TERMINAL_FAILURES, true)
+                    && in_array($remote->status, CheckoutLifecycle::TERMINAL_FAILURES, true)
                     && !$purchase->payments()
-                        ->whereNotIn('status', RecurringCheckout::TERMINAL_FAILURES)
+                        ->whereNotIn('status', CheckoutLifecycle::TERMINAL_FAILURES)
                         ->exists()
                 ) {
                     $purchase->update(['status' => $remote->status]);
@@ -188,11 +215,171 @@ class MollieCheckoutService
         return $result;
     }
 
+    /**
+     * Verify the latest unresolved one-time payment before starting a replacement transaction.
+     *
+     * If Mollie reports an expired charge, sync() commits that status even if creating the next
+     * payment fails. The caller uses the local reference ID to detect a new attempt from another tab.
+     *
+     * @return string|null the verified payment reference UUID, or null when no one-time lookup was needed
+     */
+    private function verifyOneTimeAttempt(Purchase $purchase): ?string
+    {
+        if ($purchase->status !== 'pending' || $purchase->kind === PlanKind::Recurring) {
+            return null;
+        }
+
+        $attempt = $this->unresolvedAttempt($purchase);
+        if (!$attempt) {
+            return null;
+        }
+
+        if ($attempt->provider !== 'mollie' || $attempt->resource_type !== 'payment'
+            || $attempt->status === 'requires_review' || $attempt->billing_subscription_id !== null) {
+            throw ValidationException::withMessages(['payment' => 'This payment requires staff review.']);
+        }
+
+        $result = $this->sync($attempt->provider_resource_id);
+        if ($result->status !== WebhookStatus::Verified || $result->paymentReferenceId !== $attempt->id) {
+            throw ValidationException::withMessages(['payment' => 'Could not verify the previous payment. Try again later or contact staff.']);
+        }
+
+        return $attempt->id;
+    }
+
+    /**
+     * Lock the member and purchase before deciding whether checkout can still proceed.
+     *
+     * When all recurring attempts have closed, return null from the transaction so the purchase
+     * closure commits before the validation error tells the buyer to select a plan again.
+     */
+    private function startCheckout(Purchase $purchase, ?string $verifiedId): string
+    {
+        $url = DB::transaction(function () use ($purchase, $verifiedId): ?string {
+            $person = $this->checkoutLifecycle->lockMember($purchase->person_id);
+            $purchase = Purchase::query()
+                ->lockForUpdate()
+                ->findOrFail($purchase->id);
+            if ($purchase->status === 'paid' && $verifiedId !== null) {
+                return route('checkout.return', $purchase);
+            }
+
+            if ($purchase->status !== 'pending') {
+                throw ValidationException::withMessages(['payment' => 'This checkout is no longer available. Contact staff for help.']);
+            }
+
+            if ($purchase->kind !== PlanKind::Recurring) {
+                return $this->startPayment($purchase, $verifiedId);
+            }
+
+            $hasOtherCheckout = Purchase::query()
+                ->where('person_id', $person->id)
+                ->where('kind', PlanKind::Recurring)
+                ->where('id', '!=', $purchase->id)
+                ->whereIn('status', ['pending', 'requires_review'])
+                ->exists();
+            if ($hasOtherCheckout || $this->checkoutLifecycle->hasSubscription($person)) {
+                throw ValidationException::withMessages(['payment' => 'This checkout is no longer available. Contact staff for help.']);
+            }
+
+            if ($this->checkoutLifecycle->closeUnpaid($purchase, false)) {
+                return null;
+            }
+
+            return $this->startPayment($purchase);
+        });
+
+        return $url ?? throw ValidationException::withMessages(['payment' => 'This payment has closed. Select your plan again.']);
+    }
+
+    /** A missing checkout link alone cannot justify a replacement. Skip only failed, expired or canceled attempts. */
+    private function unresolvedAttempt(Purchase $purchase): ?PaymentReference
+    {
+        return $purchase->payments()
+            ->whereNotIn('status', CheckoutLifecycle::TERMINAL_FAILURES)
+            ->latest()
+            ->first();
+    }
+
+    /**
+     * Reuse an open HTTPS link or create a payment while the caller holds the checkout locks.
+     *
+     * For one-time purchases, only the attempt identified by $verifiedId may be reused.
+     * Recurring checkout checks every reference in CheckoutLifecycle::closeUnpaid() first.
+     *
+     * The saved attempt count distinguishes a replacement from a retry after a lost response.
+     * Until a reference is saved, retrying the same request sends the same idempotency key.
+     *
+     * @see ../../../docs/architecture/payment-examples.md#lost-payment-creation-response
+     */
+    private function startPayment(Purchase $purchase, ?string $verifiedId = null): string
+    {
+        $this->assertConfigured();
+        $existing = $this->unresolvedAttempt($purchase);
+        if ($existing) {
+            if ($purchase->kind !== PlanKind::Recurring && $existing->id !== $verifiedId) {
+                throw ValidationException::withMessages(['payment' => 'Another payment has started. Please refresh this checkout.']);
+            }
+
+            if ($existing->status !== 'open' || !$existing->checkout_url || !str_starts_with($existing->checkout_url, 'https://')) {
+                throw ValidationException::withMessages(['payment' => 'A payment is already being processed. Wait for confirmation.']);
+            }
+
+            return $existing->checkout_url;
+        }
+
+        $person = $purchase->person ?? throw new LogicException('Purchase is missing its recipient.');
+        $customer = null;
+        if ($purchase->kind === PlanKind::Recurring) {
+            $customer = BillingCustomer::query()->firstWhere('payer_user_id', $purchase->buyer_user_id);
+            if (!$customer) {
+                $buyer = $purchase->buyer ?? throw new LogicException('Purchase is missing its payer.');
+                $remote = $this->mollie->setIdempotencyKey('gym-customer-' . $buyer->id)
+                    ->send(new CreateCustomerRequest($buyer->name, $buyer->email));
+                $customer = BillingCustomer::query()->firstOrCreate([
+                    'payer_user_id' => $buyer->id,
+                    'provider_customer_id' => $remote->id,
+                ]);
+            }
+        }
+
+        $remote = $this->mollie->setIdempotencyKey('gym-payment-' . $purchase->id . '-' . $purchase->payments()->count())
+            ->send(new CreatePaymentRequest(
+                description: $purchase->plan_name . ' — ' . $person->name,
+                amount: $this->money($purchase),
+                redirectUrl: route('checkout.return', $purchase),
+                webhookUrl: route('billing.mollie.webhook'),
+                metadata: ['purchase_id' => $purchase->id],
+                sequenceType: $customer ? 'first' : null,
+                customerId: $customer?->provider_customer_id,
+            ));
+
+        $checkoutUrl = $remote->getCheckoutUrl();
+        if (!$checkoutUrl || !str_starts_with($checkoutUrl, 'https://')) {
+            throw ValidationException::withMessages(['payment' => 'Mollie did not provide a valid checkout link.']);
+        }
+
+        $purchase->payments()->create([
+            'provider' => 'mollie',
+            'resource_type' => 'payment',
+            'provider_resource_id' => $remote->id,
+            'checkout_url' => $checkoutUrl,
+            'status' => $remote->status,
+        ]);
+
+        return $checkoutUrl;
+    }
+
     /** Compare the charge with the price and currency agreed at checkout, even if the plan changed. */
     private function matchesPurchase(Payment $remote, Purchase $purchase): bool
     {
         return $remote->amount->currency === $purchase->currency->value
             && $remote->amount->value === $purchase->price;
+    }
+
+    private function money(Purchase $purchase): Money
+    {
+        return new Money($purchase->currency->value, $purchase->price);
     }
 
     /**

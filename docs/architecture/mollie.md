@@ -1,4 +1,22 @@
-# Mollie payment webhooks
+# Mollie checkout and payment webhooks
+
+## Where to start
+
+- **Looking up a charge?** [Find the right ID][id-guide] to distinguish a payment (`tr_…`) from
+  the payer’s customer record (`cst_…`) or a recurring schedule (`sub_…`).
+- **Tracing checkout creation?** Find `POST /payments` in the [Mollie API list][api-guide].
+  If the response was lost, check [which key Laravel sends on the next attempt][key-guide].
+- **Following a buyer back from Mollie?** Compare `GET /checkout/purchases/{purchase}/return`
+  with `POST /billing/mollie/webhook` to see [who sends each request and which ID it carries][return-guide].
+- **Investigating a webhook?** Compare the request with the [example payload][payload-guide],
+  then [look up the payment ID in the request log][log-guide] to check the worker’s result.
+
+[id-guide]: #which-id-do-i-need
+[api-guide]: #which-mollie-api-endpoints-does-laravel-call
+[key-guide]: #how-does-laravel-retry-checkout-creation
+[return-guide]: #which-requests-come-back-to-laravel
+[payload-guide]: #what-does-the-webhook-contain
+[log-guide]: #webhook-request-log
 
 ## Which ID do I need?
 
@@ -19,6 +37,31 @@ to that value. The row’s own `id` links the payment to its access grant. Check
 see whether Laravel confirmed that attempt.
 
 See [what to check after the first payment][first-payment].
+
+## How does Laravel retry checkout creation?
+
+[MollieCheckoutService.php][service] sends an `Idempotency-Key` with each creation request.
+The IDs below are local UUIDs. The payer can buy access for someone else.
+
+| Request | Key | When it changes |
+| --- | --- | --- |
+| `POST /customers` | `gym-customer-{buyerId}` | A different payer needs a separate billing profile. |
+| `POST /payments` | `gym-payment-{purchaseId}-{attemptCount}` | A new purchase or another saved payment reference changes the key. The first attempt uses `0`. |
+
+If a response is lost before Laravel saves the reference, retrying the same request uses the same
+key so Mollie can recognize the replay. Once Laravel saves a payment ID, it checks that payment
+before starting another one. For example, replacing a confirmed expired first attempt on a stamp
+card uses suffix `-1`. The key alone cannot tell Laravel whether the buyer paid.
+
+## Which requests come back to Laravel?
+
+| Laravel route | Caller | What happens |
+| --- | --- | --- |
+| `POST /billing/mollie/webhook` | Mollie, using `webhookUrl` | Sends a payment `id`. Laravel queues verification and acknowledges the notification. A `200 OK` confirms receipt only. |
+| `GET /checkout/purchases/{purchase}/return` | The buyer’s browser, using `redirectUrl` | The verified buyer returns with the local purchase UUID. Only a pending purchase with an unresolved attempt needs a lookup. |
+
+Either request can arrive first. An already paid purchase needs no further lookup on return.
+If the return lookup fails, the webhook can still run the same [verification code][verification-stack].
 
 ## What does the webhook contain?
 
@@ -89,7 +132,10 @@ These paths are relative to `https://api.mollie.com/v2`. Use Mollie IDs in the U
 
 | Operation | Method and path | Purpose |
 | --- | --- | --- |
-| [Get payment][2] | `GET /payments/{paymentId}` | Verify the latest status and payment details. |
+| [Create customer][create-customer] | `POST /customers` | Create the payer’s billing profile when recurring checkout has no reusable customer. |
+| [Create payment][create-payment] | `POST /payments` | Start a one-time or first payment. Save the returned payment ID and hosted checkout URL. |
+| [Get payment][2] | `GET /payments/{paymentId}` | Verify a charge after a notification or browser return, or check an unpaid attempt before resuming or canceling it. |
+| [Cancel payment][cancel-payment] | `DELETE /payments/{paymentId}` | Ask Mollie to cancel an open first payment only when Mollie says it is cancelable. Verify the result before releasing the checkout. |
 | [Create subscription][6] | `POST /customers/{customerId}/subscriptions` | Schedule future charges after the first paid period is committed. |
 | [List customer subscriptions][7] | `GET /customers/{customerId}/subscriptions` | Look for `metadata.purchase_id` across pages during [setup recovery][recovery]. |
 
@@ -110,3 +156,7 @@ reads the same field from the matching schedule in the customer's subscription l
 [first-date-check]: payment-workflow.md#checking-the-first-scheduled-charge
 [6]: https://docs.mollie.com/reference/create-subscription
 [7]: https://docs.mollie.com/reference/list-subscriptions
+[service]: ../../app/Services/Billing/MollieCheckoutService.php
+[create-customer]: https://docs.mollie.com/reference/create-customer
+[create-payment]: https://docs.mollie.com/reference/create-payment
+[cancel-payment]: https://docs.mollie.com/reference/cancel-payment

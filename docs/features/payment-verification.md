@@ -7,10 +7,74 @@ If a guardian paid for a child, look for the grant under the child’s name.
 This guide covers one-time purchases and the first payment of a subscription. Later subscription charges
 require separate renewal processing.
 
+## Where to start
+
+- **Paid but still waiting for access?** Do not pay again. [Find the payment ID][find-id]
+  and ask staff to [check when the member’s access starts][period].
+- **Checkout stopped halfway through?** [Check whether to wait or try again][retry-payment].
+  If you want a different plan, see [when you can cancel an unpaid subscription checkout][cancel-checkout].
+- **Two charges on the statement?** [Compare the payment IDs, members and dates][two-charges]
+  before deciding whether a charge is a duplicate.
+- **The first payment succeeded but the next charge is missing?** [Check whether Mollie already
+  has a renewal schedule][missing-renewals] before starting another checkout.
+
+[find-id]: #what-is-a-payment-id-and-where-can-i-find-it
+[retry-payment]: #should-i-try-to-pay-again
+[cancel-checkout]: #can-i-cancel-an-unpaid-subscription-checkout
+[missing-renewals]: #what-if-payment-succeeded-but-renewals-are-missing
+
 ## What is a payment ID and where can I find it?
 
 A payment ID identifies one payment attempt. Look for `tr_…` in the Mollie Dashboard or ask staff
 to look it up using the date, amount and plan name. See [which Mollie ID to use][mollie-ids].
+
+## Should I try to pay again?
+
+**If Mollie shows a successful charge, do not pay again.** Give staff the payment ID, date and
+amount. Staff should check the [payment and access grant][period] and [queued verification][job-checks]
+before suggesting another payment. A delayed confirmation can still arrive after you close the browser.
+
+On the payment screen, check **Access for**, the amount and, for a subscription, the billing interval.
+The verified buyer can select **Continue to secure payment** to open Mollie. If the connection fails
+before checkout opens, retry the same purchase later. If you already authorized payment, wait for
+confirmation or ask staff to check it first.
+
+If the site says **This payment requires staff review**, contact staff before trying again.
+Your subscription checkout stays reserved. You cannot resume or cancel it until staff resolve
+the issue, even if Mollie still shows an open payment.
+
+```mermaid
+flowchart TD
+    accTitle: Should the buyer retry a payment?
+    accDescr: Wait for uncertain or processing payments. Resume an open payment or retry a confirmed failed attempt according to the purchase type.
+    check{"What does Mollie show?"}
+    check -->|Paid| paid["Check access with staff if missing"]
+    check -->|Pending, authorized or unknown| wait["Wait for confirmation or ask staff"]
+    check -->|Open| resume["Continue the same checkout"]
+    check -->|Failed, expired or canceled| kind{"First subscription payment?"}
+    kind -->|Yes| fresh["Start a new checkout once the old one closes"]
+    kind -->|No| retry["Retry the same one-time purchase"]
+    classDef decision fill:transparent,stroke:#8b5cf6,stroke-width:3px
+    classDef proceed fill:transparent,stroke:#3b82f6,stroke-width:3px
+    classDef verify fill:transparent,stroke:#d97706,stroke-width:3px
+    class check,kind decision
+    class resume,fresh,retry proceed
+    class paid,wait verify
+```
+
+For example, if a stamp card payment expired and the site missed the notification, continuing
+the same purchase checks Mollie and opens a replacement payment. If the first attempt was paid,
+Laravel confirms it instead. The member gets one grant for that charge.
+
+## Can I cancel an unpaid subscription checkout?
+
+The original buyer can select **Cancel unpaid checkout**, then **Confirm cancellation**. If no
+payment has started, cancellation is immediate. Otherwise Laravel checks Mollie and only requests
+cancellation for an open payment that Mollie allows it to cancel. If the result is uncertain, the
+checkout stays reserved. Wait or contact staff before choosing another plan.
+
+This action applies only to a pending subscription checkout. It cannot cancel a one-time purchase,
+end an active subscription or refund a charge.
 
 ## What happens after Mollie sends a notification?
 
@@ -32,11 +96,11 @@ flowchart TD
     accTitle: How Laravel verifies a purchase payment
     accDescr: A matching paid charge grants access once. A second first payment may need manual review.
     charge["Fetch the charge from Mollie"] --> match{"Known purchase payment with matching ID, amount and currency?"}
-    match -->|No| stop["No new access"]
+    match -->|No| stop["Mismatch: no new access"]
     match -->|Yes| done{"Already confirmed or flagged for review?"}
-    done -->|Yes| stop
+    done -->|Yes| unchanged["Keep existing access unchanged"]
     done -->|No| paid{"Has Mollie confirmed payment?"}
-    paid -->|No| stop
+    paid -->|No| unpaid["Record status without granting access"]
     paid -->|Yes| kind{"First subscription payment?"}
     kind -->|No| grant["Confirm payment and grant access to the member"]
     kind -->|Yes| payer{"Does the Mollie customer match the payer?"}
@@ -44,18 +108,17 @@ flowchart TD
     payer -->|Yes| eligible{"Purchase pending and no active or pending subscription for this member?"}
     eligible -->|No| review["Flag the charge for manual review without granting access"]
     eligible -->|Yes| closed{"Attempt already failed, expired or canceled?"}
-    closed -->|Yes| stop
+    closed -->|Yes| unchanged
     closed -->|No| subscribe["Confirm payment, grant access and save the first billing date"]
     subscribe --> setup["Create or recover the schedule and check the first charge date"]
 
-    classDef check fill:#ede9fe,stroke:#7c3aed,color:#2e1065
-    classDef success fill:#dcfce7,stroke:#15803d,color:#052e16
-    classDef stopped fill:#fef3c7,stroke:#b45309,color:#451a03
-    classDef manual fill:#ffe4e6,stroke:#be123c,color:#4c0519
-    class charge,match,done,paid,kind,payer,eligible,closed check
-    class subscribe,grant,setup success
-    class stop stopped
-    class review manual
+    classDef check fill:transparent,stroke:#8b5cf6,stroke-width:3px
+    classDef success fill:transparent,stroke:#16a34a,stroke-width:3px
+    classDef attention fill:transparent,stroke:#d97706,stroke-width:3px
+    class charge,match,done,paid,kind,payer,eligible,closed,setup,unchanged check
+    class subscribe,grant success
+    class unpaid,review attention
+    style stop fill:transparent,stroke:#ef4444,stroke-width:3px
 ```
 
 For the Laravel methods behind these checks, see the [payment verification call stack][verification-stack].

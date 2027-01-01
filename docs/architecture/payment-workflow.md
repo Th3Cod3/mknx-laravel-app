@@ -1,4 +1,94 @@
-# Mollie payment verification
+# Hosted checkout and Mollie payment verification
+
+## Where to start
+
+**New to checkout?** Start with [a successful one-time payment][examples]. Each of the seven
+examples pairs a decision diagram with the calls to Mollie, the records that change and a regression test.
+
+**Tracing a buyer’s action?** Start with the matching method in [PaymentController.php][payment-controller].
+
+- **Open the payment screen** → `GET /checkout/purchases/{purchase}/pay` → `pay()`.
+  Check [who can see the purchase and which price appears][hosted-guide].
+- **Continue to secure payment** → `POST /checkout/purchases/{purchase}/pay` → `begin()`.
+  Use the [payment status table][retry-guide] to see whether Laravel reuses a link, starts a new payment or waits.
+- **Cancel unpaid checkout** → `DELETE /checkout/purchases/{purchase}/pay` → `cancel()`.
+  Check [when Mollie must confirm cancellation before the buyer can switch plans][cancel-guide].
+- **Return from Mollie** → `GET /checkout/purchases/{purchase}/return` → `complete()`.
+  See [what Laravel must verify before granting access][paid-guide].
+
+**Investigating a payment?**
+
+- **Mollie shows paid but access is missing.** Do not pay again. [Trace the payment ID through the queue][delayed-guide].
+- **Checkout says “This payment requires staff review.”** [Check which payment records block both retry and cancellation][retry-guide].
+- **Mollie sent a webhook.** Start at `POST /billing/mollie/webhook`. [Check delivery][webhook-tracking],
+  then [follow verification through to the access grant][verification-guide]. A `200 OK` confirms receipt only.
+- **A request ran twice.** For payment creation, check [which request key Laravel reuses][checkout-keys].
+  For repeated confirmations, see [what prevents a second access grant][locks-guide].
+- **A request failed.** Check [who retries it and when retries stop][retries].
+- **The first payment succeeded but renewals look wrong.** [Check the first charge date][first-date-check]
+  or [find out whether Mollie created a schedule after a timeout][setup-recovery].
+
+[hosted-guide]: #hosted-payment-attempts
+[delayed-guide]: #how-to-investigate-a-delayed-confirmation
+[retry-guide]: #when-can-the-payer-try-checkout-again
+[verification-guide]: #payment-verification-call-stack
+[examples]: payment-examples.md
+[expired-example]: payment-examples.md#expired-payment-after-a-missed-webhook
+[paid-example]: payment-examples.md#paid-purchase-after-a-missed-webhook
+[lost-example]: payment-examples.md#lost-payment-creation-response
+[order-example]: payment-examples.md#browser-return-or-webhook-first
+[cancel-example]: payment-examples.md#cancel-an-open-recurring-checkout
+[review-example]: payment-examples.md#ineligible-payment-reference
+[cancel-guide]: #cancel-an-unpaid-recurring-checkout
+[paid-guide]: #what-counts-as-paid
+[locks-guide]: #transactions-and-locking
+[webhook-tracking]: #webhook-request-tracking
+
+## Endpoints
+
+| Endpoint | Who calls it | What it does |
+| --- | --- | --- |
+| `GET /checkout/purchases/{purchase}/pay` | Verified owner of the purchase | Shows the payment screen. An already paid purchase goes to the return route. Other closed purchases go to the dashboard. |
+| `POST /checkout/purchases/{purchase}/pay` | Verified owner of the purchase | Starts or resumes Mollie checkout. Returns `409 Conflict` unless the purchase is pending. |
+| `DELETE /checkout/purchases/{purchase}/pay` | Verified owner of the purchase | Cancels an unpaid recurring checkout after checking any payment attempts. Success redirects to `/membership`. |
+| `GET /checkout/purchases/{purchase}/return` | Verified owner of the purchase | Checks the latest unresolved attempt only while the purchase is pending. Redirects to the dashboard with a status message. |
+
+## Hosted payment attempts
+
+The [routes (web.php)][payment-routes] require a verified account. [PaymentController.php][payment-controller]
+checks the buyer on all four routes. A different signed-in buyer gets `403 Forbidden`, even if they know
+the purchase UUID. [Payment.vue][payment-page] displays the recipient, saved price and billing interval.
+The server takes the amount and currency from the purchase. The browser cannot override them.
+
+### One-time checkout after a missed webhook
+
+The same local `open` status can lead to different outcomes. Compare [replacing an expired
+payment][expired-example] with [confirming an existing paid charge][paid-example]. If Laravel
+never received the original payment ID, follow [the lost response example][lost-example].
+
+In [MollieCheckoutService.php][mollie-checkout-service], `verifyOneTimeAttempt()` calls `sync()`
+before the transaction that starts a replacement. If creation fails, the old attempt stays closed.
+`startCheckout()` locks the member and purchase, then rechecks the purchase status. If another tab
+started a different attempt, the buyer must refresh before using its link.
+
+On return, a provider exception leaves the pending purchase available for webhook verification.
+The browser shows the saved outcome after refreshing the purchase. A confirmed purchase skips
+the lookup, even if subscription setup still needs [recovery][setup-recovery]. See
+[what changes when the webhook worker finishes first][order-example].
+
+### Cancel an unpaid recurring checkout
+
+[CheckoutLifecycle.php][checkout-lifecycle] locks the member and checks that the purchase is still
+pending and has no subscription. With no attempts, it can cancel immediately. For an unresolved
+attempt it checks the payment ID, amount, currency and payer’s Mollie customer. It rejects paid
+charges and subscription payments. Only an open, cancelable first payment gets a cancellation request.
+Laravel checks the response again and releases the checkout only after all attempts have failed,
+expired or been canceled. If verification fails, the checkout stays reserved.
+
+Compare [canceling a valid open payment][cancel-example] with [a payment reference that
+blocks the request before Laravel contacts Mollie][review-example].
+See the [checkout regression tests (HostedPaymentTest.php)][hosted-tests] and
+[cancellation tests (RecurringCheckoutTest.php)][recurring-tests].
 
 ## Webhook request tracking
 
@@ -22,17 +112,17 @@ payment ID. The sender cannot supply the delivery object through the request bod
 ```mermaid
 flowchart TD
     accTitle: Webhook tracking stages
-    accDescr: Blue marks incoming requests, orange marks rejections and failures, purple marks dispatch and green marks worker processing.
+    accDescr: Rejected requests and failed dispatches stop here. After dispatch, HTTP acceptance and worker verification proceed independently.
     receive["Receive and validate"] --> save["Save and dispatch"]
     receive --> reject["Rejected or failed: 422, 429 or 500"]
     save --> reject
     save --> accepted["Accepted: 200"]
     save --> worker["Worker verifies payment"]
     style receive fill:transparent,stroke:#3b82f6,stroke-width:3px
-    style reject fill:transparent,stroke:#ea580c,stroke-width:3px
+    style reject fill:transparent,stroke:#ef4444,stroke-width:3px
     style save fill:transparent,stroke:#8b5cf6,stroke-width:3px
-    style accepted fill:transparent,stroke:#8b5cf6,stroke-width:3px
-    style worker fill:transparent,stroke:#16a34a,stroke-width:3px
+    style accepted fill:transparent,stroke:#16a34a,stroke-width:3px
+    style worker fill:transparent,stroke:#8b5cf6,stroke-width:3px
 ```
 
 ```mermaid
@@ -52,14 +142,14 @@ sequenceDiagram
         L->>R: Continue request
     end
     alt Rate limit exceeded
-        R-->>L: 429
-        rect rgba(234, 88, 12, 0.15)
+        rect rgba(239, 68, 68, 0.15)
+            R-->>L: 429
             L->>D: Sample rate_limited once per IP per minute
             L-->>M: 429 Too Many Requests
         end
     else Invalid ID and JSON response requested
-        R-->>L: 422
-        rect rgba(234, 88, 12, 0.15)
+        rect rgba(239, 68, 68, 0.15)
+            R-->>L: 422
             L->>D: Save invalid delivery without payment ID
             L-->>M: 422 Unprocessable Content
         end
@@ -69,7 +159,7 @@ sequenceDiagram
             C->>D: Save queued delivery with payment ID
         end
         alt Save fails
-            rect rgba(234, 88, 12, 0.15)
+            rect rgba(239, 68, 68, 0.15)
                 C-->>L: 500 without dispatch
                 L-->>M: 500 Internal Server Error
             end
@@ -79,20 +169,20 @@ sequenceDiagram
                 C->>Q: Dispatch with UUID
             end
             alt Dispatch fails
-                rect rgba(234, 88, 12, 0.15)
+                rect rgba(239, 68, 68, 0.15)
                     C-->>L: 500
                     L->>D: Record 500 and mark queued row failed
                     L-->>M: 500 Internal Server Error
                 end
             else Dispatch succeeds
-                C-->>L: 200
                 par HTTP response
-                    rect rgba(139, 92, 246, 0.15)
+                    rect rgba(22, 163, 74, 0.15)
+                        C-->>L: 200
                         L->>D: Save HTTP status and duration
                         L-->>M: 200 OK
                     end
                 and Asynchronous verification
-                    rect rgba(22, 163, 74, 0.15)
+                    rect rgba(139, 92, 246, 0.15)
                         Q->>D: Load payment ID and count attempt
                         Q->>D: Update same UUID with verification outcome
                     end
@@ -143,6 +233,7 @@ the listener runs during dispatch, before the controller responds. There are no 
 
 For a verified first subscription payment, **the member keeps the paid period even if scheduling
 future charges fails**. Laravel commits the grant before it asks Mollie to create the subscription.
+If setup is incomplete, see [recovering subscription creation][setup-recovery].
 
 ```mermaid
 flowchart TD
@@ -159,20 +250,19 @@ flowchart TD
 
     receive --> verify --> lock --> commit --> schedule --> linked
     linked -->|Yes| complete
-    linked -->|No| recover
+    linked -->|No| failed["Schedule rejected or unsafe"] --> recover
+    linked -->|Response lost| recover
 
     classDef receipt fill:transparent,stroke:#3b82f6,stroke-width:3px
     classDef billing fill:transparent,stroke:#8b5cf6,stroke-width:3px
     classDef success fill:transparent,stroke:#16a34a,stroke-width:3px
-    classDef attention fill:transparent,stroke:#ea580c,stroke-width:3px
+    classDef attention fill:transparent,stroke:#d97706,stroke-width:3px
+    style failed fill:transparent,stroke:#ef4444,stroke-width:3px
     class receive receipt
     class verify,lock,schedule,linked billing
     class commit,complete success
     class recover attention
 ```
-
-The sequence below follows a successful setup. If setup is incomplete, even with a saved subscription ID, see
-[recovering subscription creation][setup-recovery].
 
 ```mermaid
 sequenceDiagram
@@ -183,7 +273,7 @@ sequenceDiagram
     participant Q as Laravel queue
     participant L as ReconcileMolliePayment
     participant S as MollieCheckoutService
-    participant R as RecurringCheckout
+    participant R as CheckoutLifecycle
     participant A as MemberAccessService
     participant B as MollieSubscriptionService
 
@@ -221,17 +311,29 @@ sequenceDiagram
         S->>+B: ensureCreated()
         B->>B: Claim setup and record attempt
         B->>M: POST /customers/{customerId}/subscriptions with interval and startDate
-        M-->>B: Subscription ID, status and optional nextPaymentDate
-        opt Mollie returns nextPaymentDate
-            B->>B: Lock the current claim and check the date
+    end
+    alt Accepted schedule with matching dates or a safe delay
+        rect rgba(22, 163, 74, 0.15)
+            M-->>B: Subscription ID, status and optional nextPaymentDate
+            B->>B: Check startDate and any nextPaymentDate under the claim
             opt Safe delay before the original expiry
                 B->>B: Lock and extend the unchanged first grant
             end
+            B->>B: Commit the link and any expiry change together
         end
-        B-->>-S: Commit the link and any expiry change together
-        S-->>-L: Return from sync()
-        L-->>-Q: Job complete
+    else Request rejected or schedule unsafe
+        rect rgba(239, 68, 68, 0.15)
+            M-->>B: Rejection or conflicting schedule
+            B->>B: Record failure or require review, preserve paid access
+        end
+    else No reliable response
+        rect rgba(217, 119, 6, 0.15)
+            B->>B: Record uncertainty and check existing schedules on retry
+        end
     end
+    B-->>-S: Return setup outcome
+    S-->>-L: Return verification outcome
+    L-->>-Q: Finish or request a retry
 ```
 
 ## What counts as paid?
@@ -264,10 +366,12 @@ runs outside that transaction. A failed link write leaves the paid period and th
 
 ## Idempotency and duplicate payments
 
+- **Repeated checkout request:** Laravel reuses the [customer and payment keys][checkout-keys]
+  when retrying creation after a lost response.
 - **Repeated subscription request:** [MollieSubscriptionService.php][subscription-service] reuses
   `gym-subscription-{purchase ID}` within the [safe replay window][setup-recovery].
 - **Same payment ID:** when `confirmed_at` is set, `sync()` skips the grant. A verified recurring
-  first payment can still resume unfinished setup.
+  first payment can still resume unfinished setup on a webhook replay.
 - **Different first payment IDs:** a second successful charge for a closed purchase or a member with an active
   or pending subscription is flagged `requires_review`. See [duplicate charges][duplicate-charges].
 
@@ -304,6 +408,27 @@ to Mollie, Laravel retries the API lookup. The payer does not need to start anot
    delivery still exists and fix the cause before running
    `docker compose exec -T web php artisan queue:retry <failed-job-id>`. Use the failed job’s ID.
    A retry fetches the payment again and can finish a billing operation.
+
+### When can the payer try checkout again?
+
+Before resuming or canceling a recurring checkout, Laravel checks every saved payment reference.
+If any reference is confirmed, linked to a subscription, marked `requires_review` or belongs to
+another provider or resource type, Laravel stops before contacting Mollie. The checkout stays
+reserved for staff review.
+
+To resume a recurring checkout, Laravel checks each unresolved payment with Mollie before
+reusing a link. For a one-time purchase, it checks the latest unresolved attempt.
+
+| Result | One-time purchase | First subscription payment |
+| --- | --- | --- |
+| Open | Reuse the saved HTTPS link if available. | Reuse the saved HTTPS link if available. |
+| Pending or authorized | Wait for confirmation. | Keep the checkout reserved. |
+| Paid | Verify and grant access once, then redirect to the return route. | Block reuse. The webhook or browser return can confirm the payment. |
+| Failed, expired or canceled | Start a new attempt on the same purchase once no unresolved attempt remains. | Close the purchase when all attempts are terminal. Start a new checkout. |
+| Lookup fails or details disagree | Keep the attempt reserved. | Keep the checkout reserved. |
+
+If customer or payment creation fails, the buyer can retry the same checkout later. The error
+message omits provider details. See [payment verification][payment-verification] for staff checks.
 
 ### Checking the first scheduled charge
 
@@ -356,11 +481,12 @@ flowchart TD
     D -->|Ambiguous or unsafe| E
     B -->|First request rejected| F["Stop: creation failed"]
     classDef paid fill:transparent,stroke:#16a34a,stroke-width:3px
-    classDef work fill:transparent,stroke:#3b82f6,stroke-width:3px
-    classDef stop fill:transparent,stroke:#ea580c,stroke-width:3px
+    classDef work fill:transparent,stroke:#8b5cf6,stroke-width:3px
+    classDef review fill:transparent,stroke:#d97706,stroke-width:3px
     class A,C,H paid
-    class B,D,G work
-    class E,F,I stop
+    class B,G work
+    class D,E,I review
+    style F fill:transparent,stroke:#ef4444,stroke-width:3px
 ```
 
 The worker saves the outcome and [error history][setup-errors] in one update guarded by `last_attempt_at`.
@@ -412,3 +538,10 @@ It reads the payer's subscriptions across pages, looking for `metadata.purchase_
 [2]: https://docs.mollie.com/reference/api-idempotency
 [setup-errors]: ../logic/data-model/billing.md#subscription-error-history
 [purchase-model]: ../../app/Models/Memberships/Purchase.php
+[payment-controller]: ../../app/Http/Controllers/Billing/PaymentController.php
+[payment-routes]: ../../routes/web.php
+[payment-page]: ../../resources/js/pages/billing/Payment.vue
+[checkout-lifecycle]: ../../app/Services/Billing/CheckoutLifecycle.php
+[hosted-tests]: ../../tests/Feature/Http/Controllers/Billing/PaymentController/HostedPaymentTest.php
+[recurring-tests]: ../../tests/Feature/Http/Controllers/Memberships/CheckoutController/RecurringCheckoutTest.php
+[checkout-keys]: mollie.md#how-does-laravel-retry-checkout-creation

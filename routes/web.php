@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\ImpersonationController;
 use App\Http\Controllers\Billing\MollieWebhookController;
+use App\Http\Controllers\Billing\PaymentController;
 use App\Http\Controllers\Development\ThemePreviewController;
 use App\Http\Controllers\Memberships\MembershipController;
 use App\Http\Controllers\Memberships\PlanController;
@@ -25,6 +26,13 @@ Route::post('billing/mollie/webhook', [MollieWebhookController::class, 'handle']
 Route::delete('impersonation', [ImpersonationController::class, 'destroy'])->middleware('auth')->name('impersonation.destroy');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::prefix('checkout/purchases/{purchase}')->name('checkout.')->group(function () {
+        Route::get('pay', [PaymentController::class, 'pay'])->name('pay');
+        Route::post('pay', [PaymentController::class, 'begin'])->name('begin');
+        Route::delete('pay', [PaymentController::class, 'cancel'])->name('cancel');
+        Route::get('return', [PaymentController::class, 'complete'])->name('return');
+    });
+
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
 
     Route::resource('admin/impersonation', ImpersonationController::class)->only(['index', 'store']);
