@@ -3,11 +3,11 @@ import { computed, watch } from 'vue';
 
 import { useForm } from '@inertiajs/vue3';
 
+import type { Plan } from '@/types/memberships';
 import { store, update } from '@/wayfinder/routes/plans';
 import type { Inertia } from '@/wayfinder/types';
 
 type PlansPage = Inertia.Pages.Memberships.Plans;
-type Plan = PlansPage['plans'][number];
 type Props = Pick<PlansPage, 'kinds' | 'audiences' | 'currencies'> & { plan: Plan | null };
 
 const isOpen = defineModel<boolean>('isOpen', { required: true });
@@ -94,12 +94,15 @@ function save(asNew = false) {
           :error-messages="form.errors.audience"
         />
 
-        <VTextField
-          v-model.number="form.price"
-          type="number"
-          min="0.01"
-          step="0.01"
+        <VNumberInput
+          v-model="form.price"
+          :min="0.01"
+          :max="99999999.99"
+          :step="1"
+          :precision="2"
           :label="`Price (${form.currency})`"
+          hint="Price for new purchases."
+          persistent-hint
           :error-messages="form.errors.price"
           required
         />
@@ -129,29 +132,26 @@ function save(asNew = false) {
           </VCol>
         </VRow>
 
-        <VTextField
+        <VNumberInput
           v-else
-          v-model.number="form.duration_days"
-          type="number"
-          min="1"
+          v-model="form.duration_days"
+          :min="1"
           label="Validity (days)"
           :error-messages="form.errors.duration_days"
         />
 
-        <VTextField
+        <VNumberInput
           v-if="form.kind === 'stamp_card'"
-          v-model.number="form.visits"
-          type="number"
-          min="1"
+          v-model="form.visits"
+          :min="1"
           label="Included visits"
           :error-messages="form.errors.visits"
         />
 
-        <VTextField
+        <VNumberInput
           v-else
-          v-model.number="form.weekly_limit"
-          type="number"
-          min="1"
+          v-model="form.weekly_limit"
+          :min="1"
           label="Weekly class limit (blank for unlimited)"
           :error-messages="form.errors.weekly_limit"
         />

@@ -9,7 +9,7 @@ import { membership } from '@/wayfinder/routes';
 
 defineOptions({
   layout: {
-    breadcrumbs: [{ title: 'Memberships', href: membership() }],
+    breadcrumbs: [{ title: 'Plans & passes', href: membership() }],
   },
 });
 
@@ -39,13 +39,10 @@ const categories = [
 </script>
 
 <template>
-  <Head title="Memberships and stamp cards" />
+  <Head title="Plans & passes" />
 
   <PageContainer>
-    <Heading
-      title="Choose your access"
-      description="What kind of access are you looking for? Choose a category to explore memberships and stamp cards."
-    />
+    <Heading title="Plans & passes" description="Choose a category to explore memberships and stamp cards." />
 
     <div class="grid gap-4 md:grid-cols-3">
       <VCard v-for="category in categories" :key="category.key" variant="flat" class="flex flex-col">

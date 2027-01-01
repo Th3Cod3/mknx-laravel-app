@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { formatCurrency } from '@/lib/formatters/number';
-import type { Inertia } from '@/wayfinder/types';
-
-type Plan = Inertia.Pages.Memberships.Plans['plans'][number];
+import type { Plan } from '@/types/memberships';
 
 defineEmits<{
   edit: [plan: Plan];

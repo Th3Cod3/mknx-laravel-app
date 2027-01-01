@@ -26,7 +26,7 @@ const page = usePage();
         <nav aria-label="Primary" class="hidden items-center gap-1 text-sm md:flex">
           <Link :as="VBtn" :href="schedule()" variant="text" color="primary" rounded="lg">Schedule</Link>
 
-          <Link :as="VBtn" :href="membership()" variant="text" color="primary" rounded="lg"> Membership </Link>
+          <Link :as="VBtn" :href="membership()" variant="text" color="primary" rounded="lg">Plans & passes</Link>
 
           <Link v-if="page.props.auth.user" :as="VBtn" :href="dashboard()" variant="text" rounded="lg" color="primary">
             Dashboard
@@ -56,7 +56,7 @@ const page = usePage();
           <VList nav aria-label="Mobile navigation" class="min-w-52">
             <Link :as="VBtn" :href="schedule()" variant="text" color="primary" block> Schedule </Link>
 
-            <Link :as="VBtn" :href="membership()" variant="text" color="primary" block> Membership </Link>
+            <Link :as="VBtn" :href="membership()" variant="text" color="primary" block>Plans & passes</Link>
 
             <VDivider class="my-2" />
 

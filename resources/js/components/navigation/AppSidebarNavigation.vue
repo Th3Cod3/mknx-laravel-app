@@ -22,14 +22,14 @@ const sections = computed(() => {
       links: [
         { title: 'Dashboard', route: dashboard(), icon: 'mdi-view-dashboard-outline', visible: true },
         { title: 'Schedule', route: schedule(), icon: 'mdi-calendar-outline', visible: true },
-        { title: 'Browse memberships', route: membership(), icon: 'mdi-card-account-details-outline', visible: true },
+        { title: 'Plans & passes', route: membership(), icon: 'mdi-card-account-details-outline', visible: true },
       ],
     },
     {
       title: 'Plans & billing',
       links: [
         {
-          title: 'Plans & stamp cards',
+          title: 'Manage plans & passes',
           route: plans(),
           icon: 'mdi-cog-outline',
           visible: permissions.includes('plan.list'),

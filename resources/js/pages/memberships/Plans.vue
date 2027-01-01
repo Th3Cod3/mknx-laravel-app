@@ -8,10 +8,10 @@ import PageContainer from '@/components/general/PageContainer.vue';
 import PlanFormModal from '@/components/modals/memberships/PlanFormModal.vue';
 import PlanTable from '@/components/tables/memberships/PlanTable.vue';
 
+import type { Plan } from '@/types/memberships';
 import type { Inertia } from '@/wayfinder/types';
 
 type PlansPage = Inertia.Pages.Memberships.Plans;
-type Plan = PlansPage['plans'][number];
 
 // Inertia sends Laravel's data wrapper, while Wayfinder generates the resource rows.
 type Props = Pick<PlansPage, 'kinds' | 'audiences' | 'currencies'> & { plans: { data: PlansPage['plans'] } };
@@ -28,10 +28,10 @@ function openPlanForm(plan: Plan | null = null) {
 </script>
 
 <template>
-  <Head title="Manage memberships & stamp cards" />
+  <Head title="Manage plans & passes" />
 
   <PageContainer>
-    <Heading title="Memberships & stamp cards">
+    <Heading title="Manage plans & passes">
       <template #actions>
         <VBtn variant="flat" color="secondary" prepend-icon="mdi-plus" @click="openPlanForm()">
           Add membership or stamp card
