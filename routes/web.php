@@ -5,6 +5,7 @@ use App\Http\Controllers\Billing\MollieWebhookController;
 use App\Http\Controllers\Billing\PaymentController;
 use App\Http\Controllers\Development\ThemePreviewController;
 use App\Http\Controllers\Members\MemberDashboardController;
+use App\Http\Controllers\Members\WordPressImportController;
 use App\Http\Controllers\Memberships\CheckoutController;
 use App\Http\Controllers\Memberships\MembershipController;
 use App\Http\Controllers\Memberships\PlanController;
@@ -47,6 +48,13 @@ Route::prefix('checkout')->name('checkout.')->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [MemberDashboardController::class, 'index'])->name('dashboard');
+
+    Route::middleware(RoleMiddleware::using('admin'))->prefix('admin/wordpress-import')->group(function () {
+        Route::get('/', [WordPressImportController::class, 'index'])->name('wordpress-import.index');
+        Route::post('preview', [WordPressImportController::class, 'preview'])
+            ->middleware('throttle:10,1')
+            ->name('wordpress-import.preview');
+    });
 
     Route::resource('admin/impersonation', ImpersonationController::class)->only(['index', 'store']);
 

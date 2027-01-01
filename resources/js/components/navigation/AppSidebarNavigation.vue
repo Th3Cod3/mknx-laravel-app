@@ -7,6 +7,7 @@ import { VListItem } from 'vuetify/components';
 import { dashboard, membership, schedule } from '@/wayfinder/routes';
 import { index as impersonation } from '@/wayfinder/routes/impersonation';
 import { index as plans } from '@/wayfinder/routes/plans';
+import { index as wordpressImport } from '@/wayfinder/routes/wordpress-import';
 
 const page = usePage();
 const currentPath = computed(() => page.url.split(/[?#]/, 1)[0]);
@@ -33,6 +34,12 @@ const sections = computed(() => {
           route: plans(),
           icon: 'mdi-cog-outline',
           visible: permissions.includes('plan.list'),
+        },
+        {
+          title: 'WordPress import',
+          route: wordpressImport(),
+          icon: 'mdi-file-import-outline',
+          visible: page.props.auth.roles.includes('admin') && !page.props.auth.impersonating,
         },
       ],
     },
