@@ -12,7 +12,7 @@ type Assessment = { row: number; status: Status; reason: string };
 export type Preview = { counts: Record<Status, number>; rows: Assessment[]; confirmation: string };
 
 type BillingRecord = { id: string; created_at: string; amount: string; status: string };
-type Registration = {
+export type Registration = {
   id: number;
   first_name: string;
   last_name: string;

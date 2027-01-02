@@ -6,6 +6,7 @@ import { Head, useHttp } from '@inertiajs/vue3';
 import Heading from '@/components/general/Heading.vue';
 import PageContainer from '@/components/general/PageContainer.vue';
 import WordPressRegistrationTable from '@/components/tables/members/WordPressRegistrationTable.vue';
+import WordPressReview from '@/components/tables/members/WordPressReview.vue';
 
 import { displayPreview, labels, type DisplayPreview, type Preview, type Status } from '@/lib/wordpressPreview';
 import { index, preview, store } from '@/wayfinder/routes/wordpress-import';
@@ -151,7 +152,10 @@ async function checkFile() {
                   Save {{ result.rows.length }} registrations from {{ http.file?.name }}? Eligible adult registrations
                   will create or link accounts and memberships. Children and uncertain matches stay in review.
                 </p>
-                <p>Training access stays unchanged. No emails will be sent and billing stays with WordPress.</p>
+                <p>
+                  Estimated training periods are saved without granting access. Billing stays with WordPress and no
+                  emails are sent.
+                </p>
                 <VAlert v-if="saveError" type="error" variant="tonal">{{ saveError }}</VAlert>
               </VCardText>
               <VCardActions>
@@ -178,5 +182,6 @@ async function checkFile() {
       </VCardText>
       <WordPressRegistrationTable :rows="result.rows.filter((row) => !filter || row.status === filter)" />
     </VCard>
+    <WordPressReview v-if="!result" :key="receipt" />
   </PageContainer>
 </template>

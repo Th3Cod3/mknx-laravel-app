@@ -92,6 +92,69 @@ class WordPressMembershipLinker
         return true;
     }
 
+    /** @param array<string, mixed> $decision */
+    public function reviewed(WordPressRegistration $registration, array $decision): void
+    {
+        $row = $registration->source_data;
+        $paymentIds = array_map('strtolower', array_column($row->payments, 'id'));
+        if ($row->source_conflict || !in_array($row->option_id, [4, 5], true)
+            || count(array_unique($paymentIds)) !== count($paymentIds)
+            || $row->subscription?->status !== 'active' || $row->price === '0.00'
+            || $row->subscription->amount !== $row->price
+            || !array_any($row->payments, fn ($payment) => $payment->status === 'paid')
+            || array_any($row->payments, fn ($payment) => $payment->amount !== $row->price)) {
+            throw ValidationException::withMessages(['action' => 'Verify the source and billing terms before linking.']);
+        }
+
+        $child = $row->option_id === 5;
+        $identity = $row;
+        if ($child) {
+            if (empty($decision['guardian_first_name']) || empty($decision['guardian_last_name'])
+                || empty($decision['child'])) {
+                throw ValidationException::withMessages(['child' => 'Confirm the guardian name and child selection.']);
+            }
+            $identity = (object) [
+                'first_name' => $decision['guardian_first_name'],
+                'last_name' => $decision['guardian_last_name'],
+                'email' => $row->email,
+            ];
+        }
+        $payer = $this->payer($row) ?? $this->createPayer($identity);
+        $adult = $payer->person;
+        if (!$adult || !$this->matches($adult, $identity)) {
+            throw ValidationException::withMessages(['action' => 'The payer identity conflicts with the existing profile.']);
+        }
+        $member = $child ? $this->child($adult, $row, $decision['child']) : $adult;
+        $this->link($registration, $payer, $member, 'resolved');
+    }
+
+    private function child(Person $adult, stdClass $row, string $choice): Person
+    {
+        $children = $adult->children()->lockForUpdate()->get();
+        if ($choice !== 'new') {
+            $child = $children->firstWhere('id', $choice);
+            if (!$child || $child->type !== 'child' || $child->identity_review_status !== 'clear'
+                || !$this->matches($child, $row)) {
+                throw ValidationException::withMessages(['child' => 'Choose a matching child of this guardian.']);
+            }
+
+            return $child;
+        }
+        if (!isset($row->birthdate) || $children->contains(fn (Person $person) => $this->matches($person, $row))) {
+            throw ValidationException::withMessages(['child' => 'Check the birthdate and existing children first.']);
+        }
+        $child = new Person([
+            'first_name' => $row->first_name,
+            'last_name' => $row->last_name,
+            'type' => 'child',
+        ]);
+        $child->birthdate = $row->birthdate;
+        $child->saveQuietly();
+        $adult->children()->attach($child);
+
+        return $child;
+    }
+
     private function hasMembership(string $personId): bool
     {
         return Purchase::query()->where('person_id', $personId)->where('kind', PlanKind::Recurring)->exists();

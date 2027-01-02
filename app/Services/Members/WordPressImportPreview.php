@@ -194,6 +194,27 @@ class WordPressImportPreview
         return ['counts' => $counts, 'rows' => $rows];
     }
 
+    /** A later payment is evidence for importing history only. It never restores access for a reversed charge. */
+    public function hasLaterPayment(stdClass $row): bool
+    {
+        if ($row->option_id !== 4 || $row->subscription?->status !== 'active') {
+            return false;
+        }
+        $paid = null;
+        $reversed = null;
+        foreach ($row->payments as $payment) {
+            if ($payment->status === 'charged_back') {
+                $reversed = max($reversed, $payment->created_at);
+            } elseif ($payment->status === 'paid') {
+                $paid = max($paid, $payment->created_at);
+            } else {
+                return false;
+            }
+        }
+
+        return $reversed !== null && $paid !== null && $paid > $reversed;
+    }
+
     private function hasPaymentIssue(stdClass $row): bool
     {
         return array_any($row->payments, fn ($payment) => in_array($payment->status, [

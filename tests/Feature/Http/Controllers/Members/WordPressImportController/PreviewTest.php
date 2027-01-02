@@ -250,6 +250,183 @@ it('preserves older chargebacks when a later paid adult membership passes the re
     expect(AccessGrant::query()->active()->exists())->toBeFalse();
 });
 
+it('rechecks saved recovery candidates before linking', function () {
+    $row = wordpressActiveRow(1);
+    $row['payments'][0]['status'] = 'charged_back';
+    $row['payments'][] = [...wordpressActiveRow(2)['payments'][0], 'created_at' => '2026-04-01 09:01:00'];
+    $saved = WordPressRegistration::query()->create([
+        'registration_id' => 1,
+        'source_data' => $row,
+        'imported_by' => requiredAuthUser()->id,
+        'status' => 'review',
+        'reason' => 'Check reversed payments.',
+    ]);
+    $list = route('wordpress-import.registrations');
+    $this->getJson($list)->assertOk()->assertJsonPath('recoverable.0', $saved->id);
+    $input = ['action' => 'recover', 'notes' => 'Latest paid', 'rows' => [['id' => $saved->id, 'revision' => 1]]];
+    $this->patchJson(route('wordpress-import.bulk'), $input)->assertOk()->assertJsonPath('saved', 1);
+    $this->patchJson(route('wordpress-import.bulk'), $input)->assertUnprocessable();
+    $this->getJson($list)->assertOk()->assertJsonCount(0, 'recoverable');
+    expect(AccessGrant::query()->active()->exists())->toBeFalse();
+});
+
+it('confirms one payer group atomically with separate choices and explicit child verification', function () {
+    $adult = wordpressActiveRow(1);
+    $child = [
+        ...wordpressActiveRow(2),
+        'email' => strtoupper($adult['email']),
+        'option_id' => 5,
+        'birthdate' => '2017-01-02',
+        'first_name' => 'Sam',
+    ];
+    $other = [...wordpressActiveRow(3), 'option_id' => 5];
+    $this->postJson(route('wordpress-import.store'), wordpressConfirmation([$child, $adult, $other]))->assertOk();
+    $rows = WordPressRegistration::query()->get()->keyBy('registration_id');
+    $this->getJson(route('wordpress-import.details', $rows[1]))
+        ->assertOk()
+        ->assertJsonCount(1, 'peers')
+        ->assertJsonPath('peers.0.record.id', 2);
+    $url = route('wordpress-import.payer');
+    $input = [
+        'verified' => true,
+        'guardian_first_name' => 'Robin',
+        'guardian_last_name' => 'Example',
+        'notes' => 'Family confirmed',
+        'rows' => [
+            ['id' => $rows[2]->id, 'revision' => 1, 'action' => 'link'],
+            ['id' => $rows[1]->id, 'revision' => 1, 'action' => 'link'],
+        ],
+    ];
+    $this->patchJson($url, $input)->assertUnprocessable();
+    $input['rows'][0]['child'] = 'new';
+    $this->patchJson($url, [...$input, 'verified' => false])->assertUnprocessable();
+    $mixed = $input;
+    $mixed['rows'][0]['id'] = $rows[3]->id;
+    $this->patchJson($url, $mixed)->assertUnprocessable();
+    $this->assertDatabaseEmpty('purchases');
+    $this->patchJson($url, $input)->assertOk()->assertJsonPath('saved', 2);
+    $this->patchJson($url, $input)->assertUnprocessable();
+    $this->assertDatabaseCount('guardianships', 1);
+    $this->assertDatabaseCount('purchases', 2);
+    $this->assertDatabaseCount('users', 2);
+    $this->assertDatabaseHas('wordpress_registrations', ['registration_id' => 3, 'status' => 'review']);
+    expect(AccessGrant::query()->active()->exists())->toBeFalse();
+    $this->actingAs(User::factory()->create())->patchJson($url, $input)->assertForbidden();
+});
+
+it('records reversible decisions and rejects stale or unauthorized changes', function () {
+    $child = [...wordpressActiveRow(1), 'option_id' => 5];
+    $child['payments'][] = [...$child['payments'][0], 'id' => 'tr_2', 'status' => 'charged_back'];
+    $payload = wordpressConfirmation([$child]);
+    $this->postJson(route('wordpress-import.store'), $payload)->assertOk();
+    $row = WordPressRegistration::query()->sole();
+    $list = route('wordpress-import.registrations');
+    $details = route('wordpress-import.details', $row);
+    $resolve = route('wordpress-import.resolve', $row);
+    $this->getJson($list)
+        ->assertOk()
+        ->assertJsonPath('data.0.paid_count', 1)
+        ->assertJsonPath('data.0.payment_count', 2)
+        ->assertJsonMissingPath('data.0.record')
+        ->assertDontSee('tr_1');
+    $decision = ['revision' => 1, 'action' => 'duplicate', 'notes' => 'Possible sibling'];
+    $this->patchJson($resolve, [...$decision, 'notes' => ''])->assertUnprocessable();
+    $this->patchJson($resolve, $decision)->assertOk();
+    $this->getJson($details)
+        ->assertOk()
+        ->assertJsonPath('data.record.payments.0.id', 'tr_1')
+        ->assertJsonPath('history.0.notes', $decision['notes'])
+        ->assertJsonPath('data.status', 'duplicate');
+    $this->patchJson($resolve, [...$decision, 'action' => 'reopen'])->assertUnprocessable();
+    $this->patchJson($resolve, [...$decision, 'revision' => 2, 'action' => 'reopen'])->assertOk();
+    $this->getJson($details)->assertOk()->assertJsonCount(2, 'history');
+    $this->assertDatabaseHas('wordpress_registrations', ['status' => 'review', 'revision' => 3]);
+    $this->assertDatabaseMissing('wordpress_registrations', ['notes' => $decision['notes']]);
+    $other = User::factory()->create();
+    $this->actingAs($other)->getJson($list)->assertForbidden();
+    $this->getJson($details)->assertForbidden();
+    $this->patchJson($resolve, $decision)->assertForbidden();
+    $other->assignRole('admin');
+    $this->withSession([App\Services\Auth\ImpersonationService::SESSION_KEY => $other->id]);
+    $this->getJson($list)->assertForbidden();
+    $this->getJson($details)->assertForbidden();
+    $this->patchJson($resolve, $decision)->assertForbidden();
+});
+
+it('applies only non-linking bulk decisions to current review rows as a single transaction', function () {
+    $payload = wordpressConfirmation([
+        [...wordpressActiveRow(1), 'option_id' => 5],
+        [...wordpressActiveRow(2), 'option_id' => 5],
+        wordpressActiveRow(3),
+    ]);
+    $this->postJson(route('wordpress-import.store'), $payload)->assertOk();
+    $rows = WordPressRegistration::query()->orderBy('registration_id')->get(['id', 'revision'])->toArray();
+    $bulk = route('wordpress-import.bulk');
+    $input = ['action' => 'historical', 'notes' => 'Previous season', 'rows' => array_slice($rows, 0, 2)];
+    $this->patchJson($bulk, [...$input, 'action' => 'link'])->assertUnprocessable();
+    $this->patchJson($bulk, [...$input, 'rows' => $rows])->assertUnprocessable();
+    $this->patchJson($bulk, [...$input, 'notes' => ''])->assertUnprocessable();
+    $this->assertDatabaseMissing('wordpress_registrations', ['status' => 'historical']);
+    $this->patchJson($bulk, $input)->assertOk()->assertJsonPath('saved', 2);
+    $this->patchJson($bulk, $input)->assertUnprocessable();
+    foreach ($input['rows'] as $row) {
+        $this->assertDatabaseHas('wordpress_registrations', [
+            'id' => $row['id'],
+            'status' => 'historical',
+            'resolved_by' => requiredAuthUser()->id,
+        ]);
+        $this->getJson(route('wordpress-import.details', $row['id']))
+            ->assertOk()
+            ->assertJsonPath('history.0.notes', $input['notes']);
+    }
+    $this->assertDatabaseCount('purchases', 1);
+    $this->actingAs(User::factory()->create())->patchJson($bulk, $input)->assertForbidden();
+});
+
+it('links verified family members to one payer without duplicating a child or transferring billing', function () {
+    $adult = wordpressActiveRow(1);
+    $child = [
+        ...wordpressActiveRow(2),
+        'email' => $adult['email'],
+        'option_id' => 5,
+        'birthdate' => '2017-01-02',
+        'first_name' => 'Sam',
+    ];
+    $another = [...$child, 'id' => 3, 'customer_id' => 'cst_3', 'payments' => wordpressActiveRow(3)['payments'],
+        'subscription' => wordpressActiveRow(3)['subscription']];
+    $payload = wordpressConfirmation([$adult, $child, $another]);
+    $this->postJson(route('wordpress-import.store'), $payload)->assertOk()->assertJsonPath('linked', 0);
+    $rows = WordPressRegistration::query()->get()->keyBy('registration_id');
+    $decision = [
+        'revision' => 1,
+        'action' => 'link',
+        'notes' => 'Identity verified in person',
+        'verified' => true,
+    ];
+    $this->patchJson(route('wordpress-import.resolve', $rows[1]), $decision)->assertOk();
+    $link = route('wordpress-import.resolve', $rows[2]);
+    $this->patchJson($link, $decision)->assertUnprocessable();
+    $guardian = [...$decision, 'guardian_first_name' => 'Robin', 'guardian_last_name' => 'Example', 'child' => 'new'];
+    $this->patchJson($link, [...$guardian, 'verified' => false])->assertUnprocessable();
+    $this->patchJson($link, [...$guardian, 'guardian_first_name' => 'Wrong'])->assertUnprocessable();
+    $this->patchJson($link, $guardian)->assertOk();
+    $this->patchJson($link, $guardian)->assertUnprocessable();
+    $other = route('wordpress-import.resolve', $rows[3]);
+    $this->patchJson($other, $guardian)->assertUnprocessable();
+    $this->patchJson($other, [...$guardian, 'child' => $rows[1]->fresh()->person_id])->assertUnprocessable();
+    $this->assertDatabaseCount('users', 2);
+    $this->assertDatabaseCount('guardianships', 1);
+    $this->assertDatabaseCount('billing_customers', 2);
+    $this->assertDatabaseCount('purchases', 2);
+    $this->assertDatabaseCount('access_grants', 2);
+    expect(AccessGrant::query()->active()->exists())->toBeFalse();
+    $this->assertDatabaseHas('purchases', [
+        'buyer_user_id' => $rows[1]->fresh()->payer_user_id,
+        'person_id' => $rows[2]->fresh()->person_id,
+        'billing_origin' => 'wordpress',
+    ]);
+});
+
 it('archives validated registrations privately once across retries and overlapping exports', function () {
     $child = [...wordpressPreviewRow(1), 'option_id' => 5];
     $failed = wordpressPreviewRow(2);

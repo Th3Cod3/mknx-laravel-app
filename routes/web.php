@@ -6,6 +6,7 @@ use App\Http\Controllers\Billing\PaymentController;
 use App\Http\Controllers\Development\ThemePreviewController;
 use App\Http\Controllers\Members\MemberDashboardController;
 use App\Http\Controllers\Members\WordPressImportController;
+use App\Http\Controllers\Members\WordPressRegistrationController;
 use App\Http\Controllers\Memberships\CheckoutController;
 use App\Http\Controllers\Memberships\MembershipController;
 use App\Http\Controllers\Memberships\PlanController;
@@ -57,6 +58,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('confirm', [WordPressImportController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('wordpress-import.store');
+        Route::get('registrations', [WordPressRegistrationController::class, 'index'])
+            ->name('wordpress-import.registrations');
+        Route::patch('registrations', [WordPressRegistrationController::class, 'bulk'])
+            ->middleware('throttle:10,1')
+            ->name('wordpress-import.bulk');
+        Route::patch('payer', [WordPressRegistrationController::class, 'payer'])
+            ->middleware('throttle:30,1')
+            ->name('wordpress-import.payer');
+        Route::get('registrations/{registration}', [WordPressRegistrationController::class, 'show'])
+            ->name('wordpress-import.details');
+        Route::patch('registrations/{registration}', [WordPressRegistrationController::class, 'update'])
+            ->middleware('throttle:30,1')
+            ->name('wordpress-import.resolve');
     });
 
     Route::resource('admin/impersonation', ImpersonationController::class)->only(['index', 'store']);
