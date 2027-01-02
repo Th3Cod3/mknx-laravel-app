@@ -50,6 +50,7 @@ class HandleInertiaRequests extends Middleware
                 'impersonating' => $request->session()->has(ImpersonationService::SESSION_KEY),
             ],
             'features' => [
+                'migrationMode' => (bool) config('features.migration_mode'),
                 'passkeys' => (bool) config('features.passkeys'),
             ],
             'sidebarOpen' => !$request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',

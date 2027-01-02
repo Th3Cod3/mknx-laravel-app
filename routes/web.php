@@ -52,6 +52,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware(RoleMiddleware::using('admin'))->prefix('admin/wordpress-import')->group(function () {
         Route::get('/', [WordPressImportController::class, 'index'])->name('wordpress-import.index');
+        Route::post('sync', [WordPressImportController::class, 'sync'])
+            ->middleware('throttle:3,1')
+            ->name('wordpress-import.sync');
         Route::post('preview', [WordPressImportController::class, 'preview'])
             ->middleware('throttle:10,1')
             ->name('wordpress-import.preview');

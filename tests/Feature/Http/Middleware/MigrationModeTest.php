@@ -1,7 +1,10 @@
 <?php
 
+use App\Console\Commands\Billing\SyncSubscriptions;
+use App\Models\Auth\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Mollie\Api\Fake\MockResponse;
 use Mollie\Api\Http\Requests\CancelPaymentRequest;
@@ -58,4 +61,18 @@ it('allows Mollie writes when migration mode is disabled', function () {
     app()->bind(MollieApiClient::class, fn () => $fake);
     app(MollieApiClient::class)->send(new CancelPaymentRequest('tr_test'));
     $fake->assertSentCount(1);
+});
+
+it('allows verified admins to request a sync and denies other users', function () {
+    $url = route('wordpress-import.sync');
+    $member = User::factory()->create();
+    $this->actingAs($member)->postJson($url)->assertForbidden();
+    $admin = User::factory()->unverified()->create();
+    $admin->assignRole(Role::findOrCreate('admin'));
+    $this->actingAs($admin)->postJson($url)->assertForbidden();
+    expect(Cache::has(SyncSubscriptions::REQUESTED))->toBeFalse();
+    $admin->markEmailAsVerified();
+    $this->actingAs($admin)->get(route('wordpress-import.index'))->assertOk();
+    $this->postJson($url)->assertAccepted();
+    expect(Cache::has(SyncSubscriptions::REQUESTED))->toBeTrue();
 });

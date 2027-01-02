@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, watch } from 'vue';
 
-import { Head, useHttp } from '@inertiajs/vue3';
+import { Head, router, useHttp, usePage } from '@inertiajs/vue3';
 
 import Heading from '@/components/general/Heading.vue';
 import PageContainer from '@/components/general/PageContainer.vue';
@@ -9,13 +9,31 @@ import WordPressRegistrationTable from '@/components/tables/members/WordPressReg
 import WordPressReview from '@/components/tables/members/WordPressReview.vue';
 
 import { displayPreview, labels, type DisplayPreview, type Preview, type Status } from '@/lib/wordpressPreview';
-import { index, preview, store } from '@/wayfinder/routes/wordpress-import';
+import { index, preview, store, sync } from '@/wayfinder/routes/wordpress-import';
+import type { App, Inertia } from '@/wayfinder/types';
 
 defineOptions({
   layout: {
     breadcrumbs: [{ title: 'WordPress import', href: index() }],
   },
 });
+
+defineProps<Pick<Inertia.Pages.Members.WordPressImport, 'syncReport'>>();
+const page = usePage();
+const syncRequest = useHttp<
+  Record<string, never>,
+  App.Http.Controllers.Members.WordPressImportController.Sync.Response
+>({});
+const syncMessage = ref('');
+
+async function requestSync() {
+  try {
+    await syncRequest.submit(sync());
+    syncMessage.value = 'Requested. The scheduler checks for requests every minute.';
+  } catch {
+    syncMessage.value = 'Could not request a sync. Refresh the page and try again.';
+  }
+}
 
 const http = useHttp<{ file: File | null }, Preview>({ file: null });
 const save = useHttp<
@@ -95,6 +113,27 @@ async function checkFile() {
       title="WordPress import"
       description="Check a membership export against existing accounts and payments. Previewing a file saves no records and sends no emails."
     />
+
+    <VCard v-if="page.props.features.migrationMode" variant="outlined" title="Mollie verification">
+      <VCardText>
+        <p>Every hour Laravel checks linked WordPress subscriptions and payments. Training access stays on hold.</p>
+        <p role="status">{{ syncMessage || syncReport || 'No recent sync report.' }}</p>
+      </VCardText>
+      <VCardActions>
+        <VBtn color="primary" :loading="syncRequest.processing" @click="requestSync">Request sync</VBtn>
+        <VBtn
+          @click="
+            router.reload({
+              only: ['syncReport'],
+              onSuccess: () => {
+                syncMessage = '';
+              },
+            })
+          "
+          >Refresh status</VBtn
+        >
+      </VCardActions>
+    </VCard>
 
     <VCard variant="flat">
       <VCardText>

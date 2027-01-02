@@ -35,6 +35,8 @@ use function Laravel\Prompts\select;
 #[Description('Preview or sync verified Mollie subscription details for Laravel and WordPress purchases')]
 class SyncSubscriptions extends Command
 {
+    public const string REQUESTED = 'migration:sync-requested';
+    public const string REPORT = 'migration:sync-report';
     private const array ORIGINS = ['wordpress' => 'WordPress', 'laravel' => 'Laravel'];
 
     public function handle(MollieApiClient $mollie): int
@@ -55,7 +57,17 @@ class SyncSubscriptions extends Command
         }
 
         try {
-            return $this->runSync($mollie);
+            $full = $this->option('apply') && !$this->option('user') && !$this->option('subscription');
+            if ($full) {
+                Cache::forget(self::REQUESTED);
+                Cache::put(self::REPORT, 'Sync started at ' . now()->toIso8601String(), 3600);
+            }
+            $result = $this->runSync($mollie);
+            if ($full && $result !== self::SUCCESS && str_starts_with((string) Cache::get(self::REPORT), 'Sync started')) {
+                Cache::put(self::REPORT, 'Sync did not complete. Check the scheduler logs and live Mollie configuration.', 86400);
+            }
+
+            return $result;
         } finally {
             $lock->release();
         }
@@ -133,6 +145,9 @@ class SyncSubscriptions extends Command
 
         if (array_sum($counts) === 0) {
             $this->warn('No subscriptions matched.');
+            if (config('features.migration_mode') && $apply && !$providerId && !$buyerId) {
+                Cache::put(self::REPORT, 'No linked WordPress subscriptions to check.', 86400);
+            }
 
             return $providerId !== null || $buyerId !== null ? self::FAILURE : self::SUCCESS;
         }
@@ -148,6 +163,12 @@ class SyncSubscriptions extends Command
         $conflicts = array_filter($activeByMember, fn ($ids) => count($ids) > 1);
         foreach ($conflicts as $ids) {
             $this->warn('Review multiple active subscriptions for one member: ' . implode(', ', $ids) . '.');
+        }
+        if (config('features.migration_mode') && $apply && !$providerId && !$buyerId) {
+            $verified = array_sum($verifiedStatuses);
+            $multiple = count($conflicts);
+            Cache::put(self::REPORT, now()->toIso8601String()
+                . " · {$verified} verified · {$counts['review']} need review · {$multiple} members with multiple active subscriptions.", 86400);
         }
 
         return $counts['review'] > 0 || $conflicts ? self::FAILURE : self::SUCCESS;

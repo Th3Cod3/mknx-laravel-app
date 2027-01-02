@@ -21,6 +21,7 @@ declare module '@inertiajs/core' {
       name: string;
       auth: Auth;
       features: {
+        migrationMode: boolean;
         passkeys: boolean;
       };
       sidebarOpen: boolean;
