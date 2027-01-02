@@ -9,7 +9,7 @@ export const labels = {
 
 export type Status = keyof typeof labels;
 type Assessment = { row: number; status: Status; reason: string };
-export type Preview = { counts: Record<Status, number>; rows: Assessment[] };
+export type Preview = { counts: Record<Status, number>; rows: Assessment[]; confirmation: string };
 
 type BillingRecord = { id: string; created_at: string; amount: string; status: string };
 type Registration = {
@@ -68,7 +68,7 @@ export function displayPreview(response: Preview, contents: string) {
     };
   });
 
-  return { counts: response.counts, rows, uniqueEmails: emails.size, totals };
+  return { counts: response.counts, confirmation: response.confirmation, rows, uniqueEmails: emails.size, totals };
 }
 
 export type DisplayPreview = ReturnType<typeof displayPreview>;

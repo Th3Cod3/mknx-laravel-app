@@ -54,6 +54,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('preview', [WordPressImportController::class, 'preview'])
             ->middleware('throttle:10,1')
             ->name('wordpress-import.preview');
+        Route::post('confirm', [WordPressImportController::class, 'store'])
+            ->middleware('throttle:10,1')
+            ->name('wordpress-import.store');
     });
 
     Route::resource('admin/impersonation', ImpersonationController::class)->only(['index', 'store']);

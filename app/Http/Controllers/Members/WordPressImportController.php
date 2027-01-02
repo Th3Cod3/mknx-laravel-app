@@ -4,8 +4,9 @@ namespace App\Http\Controllers\Members;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Members\PreviewWordPressImportRequest;
+use App\Http\Requests\Members\StoreWordPressImportRequest;
 use App\Services\Auth\ImpersonationService;
-use App\Services\Members\WordPressImportPreview;
+use App\Services\Members\WordPressImport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
@@ -20,9 +21,19 @@ class WordPressImportController extends Controller
         return Inertia::render('members/WordPressImport');
     }
 
-    public function preview(PreviewWordPressImportRequest $request, WordPressImportPreview $preview): JsonResponse
+    public function preview(PreviewWordPressImportRequest $request, WordPressImport $import): JsonResponse
     {
-        return response()->json($preview->compare($request->registrations()))
-            ->header('Cache-Control', 'private, no-store');
+        $hash = hash('sha256', $request->validated('file')->getContent());
+        $result = $import->preview($request->registrations(), $hash);
+
+        return response()->json($result)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function store(StoreWordPressImportRequest $request, WordPressImport $import): JsonResponse
+    {
+        $hash = hash('sha256', $request->validated('file')->getContent());
+        $result = $import->store($request->registrations(), $hash, $request->validated('confirmation'));
+
+        return response()->json($result)->header('Cache-Control', 'private, no-store');
     }
 }

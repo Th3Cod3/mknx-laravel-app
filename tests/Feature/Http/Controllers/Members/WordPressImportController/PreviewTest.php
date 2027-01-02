@@ -3,6 +3,7 @@
 use App\Models\Auth\Role;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Members\Person;
+use App\Models\Members\WordPressRegistration;
 use App\Models\Memberships\Plan;
 use App\Models\Memberships\Purchase;
 use App\Models\User;
@@ -51,6 +52,60 @@ function wordpressPreviewUpload(array $rows): array
 
     return ['file' => UploadedFile::fake()->createWithContent('members.json', $json)];
 }
+
+function wordpressConfirmation(array $rows): array
+{
+    $preview = test()->postJson(route('wordpress-import.preview'), wordpressPreviewUpload($rows))->assertOk();
+
+    return [...wordpressPreviewUpload($rows), 'confirmation' => $preview->json('confirmation'), 'confirmed' => true];
+}
+
+it('archives validated registrations privately once across retries and overlapping exports', function () {
+    $child = [...wordpressPreviewRow(1), 'option_id' => 5];
+    $failed = wordpressPreviewRow(2);
+    $failed['payments'][0]['status'] = 'expired';
+    $payload = wordpressConfirmation([$child, $failed]);
+    $store = route('wordpress-import.store');
+    $this->assertDatabaseEmpty('wordpress_registrations');
+    $this->postJson($store, $payload)->assertOk()->assertJsonPath('inserted', 2)->assertDontSee('Robin');
+    $this->postJson($store, $payload)->assertOk()->assertJsonPath('skipped', 2);
+    $this->assertDatabaseHas('activity_log', ['log_name' => 'wordpress-import', 'causer_id' => requiredAuthUser()->id]);
+    $this->postJson($store, wordpressConfirmation([$child]))->assertOk()->assertJsonPath('inserted', 0);
+    $saved = WordPressRegistration::query()->where('registration_id', 1)->sole();
+    expect($saved->source_data->first_name)->toBe('Robin')
+        ->and($saved->getRawOriginal('source_data'))->not->toContain('Robin')
+        ->and($saved->toArray())->not->toHaveKey('source_data');
+    $this->assertDatabaseHas('wordpress_registrations', ['registration_id' => 2, 'status' => 'incomplete']);
+    $this->assertDatabaseEmpty('purchases');
+    $this->assertDatabaseCount('users', 1);
+
+    $changed = wordpressConfirmation([$failed, [...$child, 'first_name' => 'Changed'], wordpressPreviewRow(3)]);
+    $this->postJson($store, $changed)->assertUnprocessable();
+    $this->assertDatabaseHas('wordpress_registrations', ['registration_id' => 1, 'imported_by' => requiredAuthUser()->id]);
+    $this->assertDatabaseCount('wordpress_registrations', 2);
+});
+
+it('requires a current explicit confirmation from the same administrator for the exact file', function () {
+    $payload = wordpressConfirmation([wordpressPreviewRow(1)]);
+    $store = route('wordpress-import.store');
+    $this->postJson($store, [...$payload, 'confirmed' => false])->assertUnprocessable();
+    $this->postJson($store, [...$payload, ...wordpressPreviewUpload([wordpressPreviewRow(2)])])->assertUnprocessable();
+    $other = User::factory()->create();
+    $other->assignRole('admin');
+    $this->actingAs($other)->postJson($store, $payload)->assertUnprocessable();
+    $this->assertDatabaseEmpty('wordpress_registrations');
+});
+
+it('rejects invalid rows, repeated registration IDs and stale assessments atomically', function () {
+    $row = wordpressPreviewRow(1);
+    $store = route('wordpress-import.store');
+    $this->postJson($store, wordpressConfirmation([$row, null]))->assertUnprocessable();
+    $this->postJson($store, wordpressConfirmation([$row, $row]))->assertUnprocessable();
+    $payload = wordpressConfirmation([$row]);
+    User::factory()->create(['email' => $row['email']]);
+    $this->postJson($store, $payload)->assertUnprocessable();
+    $this->assertDatabaseEmpty('wordpress_registrations');
+});
 
 it('compares registrations without exposing member data, contacting payers or creating purchases', function () {
     $person = Person::factory()->create([

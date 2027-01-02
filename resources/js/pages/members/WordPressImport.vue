@@ -8,7 +8,7 @@ import PageContainer from '@/components/general/PageContainer.vue';
 import WordPressRegistrationTable from '@/components/tables/members/WordPressRegistrationTable.vue';
 
 import { displayPreview, labels, type DisplayPreview, type Preview, type Status } from '@/lib/wordpressPreview';
-import { index, preview } from '@/wayfinder/routes/wordpress-import';
+import { index, preview, store } from '@/wayfinder/routes/wordpress-import';
 
 defineOptions({
   layout: {
@@ -17,6 +17,17 @@ defineOptions({
 });
 
 const http = useHttp<{ file: File | null }, Preview>({ file: null });
+const save = useHttp<
+  { file: File | null; confirmation: string; confirmed: boolean },
+  { inserted: number; skipped: number }
+>({
+  file: null,
+  confirmation: '',
+  confirmed: true,
+});
+const confirming = ref(false);
+const receipt = ref('');
+const saveError = ref('');
 const result = shallowRef<DisplayPreview | null>(null);
 const error = ref('');
 const filter = ref<Status | null>(null);
@@ -27,11 +38,34 @@ watch(
     result.value = null;
     error.value = '';
     filter.value = null;
+    receipt.value = '';
+    saveError.value = '';
+    confirming.value = false;
   }
 );
 
+async function confirmImport() {
+  if (!result.value || !http.file || save.processing) return;
+  save.file = http.file;
+  save.confirmation = result.value.confirmation;
+  saveError.value = '';
+  try {
+    const response = await save.submit(store());
+    receipt.value = `${response.inserted} registrations saved · ${response.skipped} already saved.`;
+    result.value = null;
+    confirming.value = false;
+  } catch {
+    saveError.value = save.errors.file || 'Could not confirm the import. Preview the file again.';
+  } finally {
+    save.file = null;
+    save.confirmation = '';
+  }
+}
+
 async function checkFile() {
-  if (http.processing) return;
+  if (http.processing || save.processing) return;
+  receipt.value = '';
+  saveError.value = '';
   result.value = null;
   error.value = '';
   filter.value = null;
@@ -70,7 +104,7 @@ async function checkFile() {
             hint="Version 1 JSON · 2 MB maximum · up to 1,000 registrations"
             persistent-hint
             show-size
-            :disabled="http.processing"
+            :disabled="http.processing || save.processing"
             :error-messages="error"
           />
 
@@ -79,6 +113,7 @@ async function checkFile() {
       </VCardText>
     </VCard>
 
+    <VAlert v-if="receipt" type="success" variant="tonal" role="status">{{ receipt }}</VAlert>
     <VCard v-if="result" variant="flat">
       <VCardTitle class="whitespace-normal" aria-live="polite">
         {{ result.rows.length }} {{ result.rows.length === 1 ? 'registration' : 'registrations' }} ·
@@ -106,6 +141,28 @@ async function checkFile() {
           totals and are excluded from identity matching.
         </p>
         <VDivider />
+        <p v-if="result.counts.invalid">Fix invalid registrations before confirming.</p>
+        <div v-else>
+          <VBtn color="primary" variant="flat" @click="confirming = true">Import registrations</VBtn>
+          <VDialog v-model="confirming" max-width="480" :persistent="save.processing">
+            <VCard title="Confirm import">
+              <VCardText class="grid gap-3">
+                <p>
+                  Save {{ result.rows.length }} registrations from {{ http.file?.name }} for review? Existing records
+                  will stay unchanged.
+                </p>
+                <p>This step creates no memberships, sends no emails and makes no changes in Mollie.</p>
+                <VAlert v-if="saveError" type="error" variant="tonal">{{ saveError }}</VAlert>
+              </VCardText>
+              <VCardActions>
+                <VBtn :disabled="save.processing" @click="confirming = false">Cancel</VBtn>
+                <VBtn color="primary" variant="flat" :loading="save.processing" @click="confirmImport"
+                  >Confirm import</VBtn
+                >
+              </VCardActions>
+            </VCard>
+          </VDialog>
+        </div>
         <p>Each row is a WordPress registration. Expand a row to review its details and payment history.</p>
         <VChipGroup v-model="filter" column color="primary" aria-label="Filter by status">
           <VChip
