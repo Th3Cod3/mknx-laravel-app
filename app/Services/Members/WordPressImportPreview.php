@@ -9,6 +9,9 @@ use App\Models\Members\Person;
 use App\Models\Members\WordPressRegistration;
 use App\Models\Memberships\Purchase;
 use App\Models\User;
+use App\Services\Memberships\BillingInterval;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
@@ -20,7 +23,7 @@ class WordPressImportPreview
      *
      * @return array{
      *     counts: array{new: int, matched: int, unchanged: int, incomplete: int, review: int, invalid: int},
-     *     rows: list<array{row: int, status: string, reason: string}>
+     *     rows: list<array{row: int, status: string, reason: string, primary?: int}>
      * }
      */
     public function compare(array $registrations): array
@@ -63,7 +66,13 @@ class WordPressImportPreview
             $payments = $payments->union($references);
         }
 
-        $duplicates = $this->conflicts($registrations);
+        [$duplicates, $groups] = $this->conflicts($registrations);
+        $primary = [];
+        foreach ($groups as $leader => $indices) {
+            foreach ($indices as $index) {
+                $primary[$index] = $leader;
+            }
+        }
         $counts = [
             'new' => 0,
             'matched' => 0,
@@ -72,7 +81,7 @@ class WordPressImportPreview
             'review' => 0,
             'invalid' => 0,
         ];
-        $rows = [];
+        $assessments = [];
         foreach ($registrations as $index => ['record' => $row]) {
             if ($row === null) {
                 $status = 'invalid';
@@ -98,11 +107,14 @@ class WordPressImportPreview
                     $reason = 'The WordPress price option does not map to an adult or child membership.';
                 } elseif ($row->payments === []) {
                     $reason = 'There are no payment records for this registration.';
-                } elseif ($row->subscription?->status === 'pending') {
+                } elseif (!isset($primary[$index]) && $row->subscription?->status === 'pending') {
                     $reason = 'The WordPress subscription is pending. Verify its current status with Mollie.';
-                } elseif ($row->subscription && $row->subscription->status !== 'active') {
+                } elseif (!isset($primary[$index]) && $row->subscription && $row->subscription->status !== 'active') {
                     $reason = 'Verify this inactive WordPress subscription before linking a membership.';
-                } elseif (array_any($row->payments, fn ($payment) => in_array($payment->status, [
+                } elseif ($row->option_id === 4 && isset($row->birthdate)
+                    && Carbon::parse($row->birthdate)->addYears(18)->gt($row->created_at)) {
+                    $reason = 'The adult registration has a minor’s birthdate. Verify the member and guardian.';
+                } elseif (!isset($primary[$index]) && array_any($row->payments, fn ($payment) => in_array($payment->status, [
                     'charged_back',
                     'refunded',
                     'pending',
@@ -112,7 +124,7 @@ class WordPressImportPreview
                     $reason = 'Check reversed or unresolved payments with Mollie before linking.';
                 } elseif (!array_any($row->payments, fn ($payment) => $payment->status === 'paid')) {
                     $reason = 'No confirmed payment. Check the subscription and payment history with Mollie.';
-                } elseif ($this->latestPaymentFailed($row)) {
+                } elseif (!isset($primary[$index]) && $this->latestPaymentFailed($row)) {
                     $reason = 'The most recent payment was unsuccessful.';
                 } elseif ($row->price === '0.00') {
                     $reason = 'This registration has a zero price.';
@@ -159,8 +171,29 @@ class WordPressImportPreview
                     $reason = 'No matching account or profile.';
                 }
             }
-            $counts[$status]++;
-            $rows[] = ['row' => $index + 1, 'status' => $status, 'reason' => $reason];
+            $assessments[] = ['row' => $index + 1, 'status' => $status, 'reason' => $reason];
+        }
+
+        $mergeable = [];
+        foreach ($groups as $leader => $indices) {
+            $statuses = array_unique(array_map(fn ($index) => $assessments[$index]['status'], $indices));
+            $mergeable[$leader] = count($statuses) === 1 && in_array($statuses[0], ['matched', 'new'], true);
+        }
+        $rows = [];
+        foreach ($assessments as $index => $assessment) {
+            if (isset($primary[$index]) && in_array($assessment['status'], ['new', 'matched'], true)) {
+                $leader = $primary[$index];
+                if ($mergeable[$leader]) {
+                    $assessment['primary'] = $leader + 1;
+                    $assessment['reason'] = 'Same adult, separate paid periods. Keep each subscription under one member.'
+                        . ' Verify current billing with Mollie.';
+                } else {
+                    $assessment['status'] = 'review';
+                    $assessment['reason'] = 'Check the other registrations for this payer before combining histories.';
+                }
+            }
+            $counts[$assessment['status']]++;
+            $rows[] = $assessment;
         }
 
         return ['counts' => $counts, 'rows' => $rows];
@@ -223,7 +256,7 @@ class WordPressImportPreview
      *
      * @param list<array{record: ?stdClass, references: list<string>}> $registrations
      *
-     * @return array<int, string>
+     * @return array{array<int, string>, array<int, list<int>>}
      */
     private function conflicts(array $registrations): array
     {
@@ -231,11 +264,15 @@ class WordPressImportPreview
         $identities = [];
         $conflicts = [];
         $payers = [];
+        $groupsByEmail = [];
+        $mergeGroups = [];
+        $archived = [];
         $prior = [];
         foreach (WordPressRegistration::query()->select(['registration_id', 'source_data', 'status'])->cursor() as $saved) {
             $source = $saved->source_data;
             if ($saved->status !== 'incomplete') {
                 $payers[Str::lower($source->email)][$source->id] = true;
+                $archived[$source->id] = true;
             }
             foreach ($source->payments as $payment) {
                 $prior['payment:' . strtolower($payment->id)][] = $source->id;
@@ -263,18 +300,15 @@ class WordPressImportPreview
 
             $email = Str::lower($row->email);
             $payers[$email][$row->id] = true;
+            $groupsByEmail[$email][$index] = $row;
             $identities[$row->customer_id][$email][] = $index;
             $identities['email:' . $email][Str::lower($row->first_name . ' ' . $row->last_name)][] = $index;
-            if (isset($row->birthdate)) {
-                $identities['birthdate:' . $email][$row->birthdate][] = $index;
-            }
         }
 
         foreach ($identities as $key => $groups) {
             if (count($groups) > 1) {
                 $reason = match (true) {
                     str_starts_with($key, 'email:') => 'The same email is associated with different names in this file.',
-                    str_starts_with($key, 'birthdate:') => 'The same email has different birthdates in this file.',
                     default => 'The same Mollie customer has different emails in this file.',
                 };
                 foreach (array_merge(...array_values($groups)) as $index) {
@@ -283,12 +317,89 @@ class WordPressImportPreview
             }
         }
 
-        foreach ($registrations as $index => ['record' => $row]) {
-            if ($row && !$this->isIncomplete($row) && count($payers[Str::lower($row->email)]) > 1) {
-                $conflicts[$index] ??= 'Multiple registrations share this payer. Check identities and payment periods.';
+        foreach ($groupsByEmail as $email => $group) {
+            if (count($payers[$email]) < 2) {
+                continue;
+            }
+            $savedCount = count(array_intersect_key($payers[$email], $archived));
+            $leader = ($savedCount === 0 || $savedCount === count($group))
+                && count($group) === count($payers[$email]) && !array_intersect_key($conflicts, $group)
+                ? $this->primaryAdult($group) : null;
+            if ($leader !== null && !$this->paidPeriodsOverlap($group)) {
+                $mergeGroups[$leader] = array_keys($group);
+
+                continue;
+            }
+            $differentDates = count(array_unique(array_filter(array_column($group, 'birthdate')))) > 1;
+            foreach (array_keys($group) as $index) {
+                $conflicts[$index] ??= match (true) {
+                    $leader !== null => 'Paid periods overlap across subscriptions. Check for double billing.',
+                    $differentDates => 'The same email has different birthdates in this file.',
+                    default => 'Multiple registrations share this payer. Check identities and payment periods.',
+                };
             }
         }
 
-        return $conflicts;
+        return [$conflicts, $mergeGroups];
+    }
+
+    /**
+     * The payer email and full name already match. Tolerate day-only differences for adults.
+     *
+     * @param array<int, stdClass> $group
+     */
+    private function primaryAdult(array $group): ?int
+    {
+        $month = null;
+        $leader = null;
+        foreach ($group as $index => $row) {
+            if ($row->option_id !== 4 || $row->source_conflict || !$row->subscription
+                || !array_any($row->payments, fn ($payment) => $payment->status === 'paid')) {
+                return null;
+            }
+            if (isset($row->birthdate)) {
+                $month ??= substr($row->birthdate, 0, 7);
+                if (!str_starts_with($row->birthdate, $month)
+                    || Carbon::parse($row->birthdate)->addYears(18)->gt($row->created_at)) {
+                    return null;
+                }
+            }
+            if ($leader === null || $row->subscription->created_at > $group[$leader]->subscription->created_at) {
+                $leader = $index;
+            }
+        }
+
+        return $leader;
+    }
+
+    /** @param array<int, stdClass> $group */
+    private function paidPeriodsOverlap(array $group): bool
+    {
+        $periods = [];
+        $timezone = Config::string('app.gym_timezone');
+        foreach ($group as $index => $row) {
+            $interval = BillingInterval::parse($row->interval);
+            if (!$interval) {
+                return true;
+            }
+            foreach ($row->payments as $payment) {
+                if ($payment->status === 'paid') {
+                    $start = Carbon::parse($payment->created_at)->setTimezone($timezone)->startOfDay();
+                    $periods[] = [$start->timestamp, $interval->endFrom($start)->timestamp, $index];
+                }
+            }
+        }
+        sort($periods);
+        $lastEnd = null;
+        $previous = null;
+        foreach ($periods as [$start, $end, $index]) {
+            if ($previous !== $index && $lastEnd !== null && $start < $lastEnd) {
+                return true;
+            }
+            $previous = $index;
+            $lastEnd = $lastEnd === null ? $end : max($lastEnd, $end);
+        }
+
+        return false;
     }
 }

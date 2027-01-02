@@ -19,6 +19,35 @@ use stdClass;
 
 class WordPressMembershipLinker
 {
+    /**
+     * Only for a complete, freshly assessed group under the import lock.
+     *
+     * @param array<int, WordPressRegistration> $others
+     */
+    public function consolidate(WordPressRegistration $primary, string $status, array $others): int
+    {
+        if (!$this->automatic($primary, $status)) {
+            foreach ($others as $registration) {
+                $registration->update(['reason' => $primary->reason]);
+            }
+
+            return 0;
+        }
+        $payer = User::query()->with('person')->findOrFail($primary->payer_user_id);
+        $member = $payer->person;
+        foreach ($others as $registration) {
+            $row = $registration->source_data;
+            if (!$member || $row->option_id !== 4 || Str::lower($row->email) !== Str::lower($payer->email)
+                || Str::lower($row->first_name) !== Str::lower($member->first_name)
+                || Str::lower($row->last_name) !== Str::lower($member->last_name)) {
+                throw ValidationException::withMessages(['file' => 'The member changed. Preview the export again.']);
+            }
+            $this->link($registration, $payer, $member, 'confirmed');
+        }
+
+        return count($others) + 1;
+    }
+
     /** Called under the import lock, with the freshly recomputed assessment. */
     public function automatic(WordPressRegistration $registration, string $status): bool
     {

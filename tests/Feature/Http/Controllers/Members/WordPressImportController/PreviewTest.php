@@ -2,6 +2,7 @@
 
 use App\Models\Auth\Role;
 use App\Models\Billing\BillingCustomer;
+use App\Models\Members\AccessGrant;
 use App\Models\Members\Person;
 use App\Models\Members\WordPressRegistration;
 use App\Models\Memberships\Plan;
@@ -131,6 +132,70 @@ it('holds shared payers, children, reversals and conflicting birthdates for revi
     expect(WordPressRegistration::query()->where('status', 'review')->count())->toBe(5);
     $this->assertDatabaseEmpty('purchases');
     $this->assertDatabaseCount('users', 2);
+});
+
+it('combines adjacent adult periods with day-only birthdate differences and holds age conflicts', function () {
+    $old = [...wordpressActiveRow(1), 'birthdate' => '1990-04-02'];
+    $new = [...wordpressActiveRow(2), 'email' => $old['email'], 'birthdate' => '1990-04-15'];
+    $new['subscription']['created_at'] = '2026-04-01 09:00:00';
+    $new['payments'][0]['created_at'] = '2026-04-01 09:01:00';
+    $adult = [...wordpressActiveRow(3), 'birthdate' => '1985-01-02'];
+    $minor = [...wordpressActiveRow(4), 'email' => $adult['email'], 'birthdate' => '2015-01-02'];
+    $adult['subscription']['created_at'] = '2026-03-03 09:00:00';
+    $payload = wordpressConfirmation([$new, $old, $adult, $minor]);
+    $this->postJson(route('wordpress-import.store'), $payload)->assertOk()->assertJsonPath('linked', 2);
+    $this->assertDatabaseHas('billing_subscriptions', ['provider_subscription_id' => 'sub_2']);
+    $member = Person::query()->where('email', $new['email'])->sole();
+    expect($member->birthdate?->toDateString())->toBe($new['birthdate']);
+    expect(WordPressRegistration::query()->where('status', 'review')->count())->toBe(2);
+    expect(Purchase::query()->where('person_id', $member->id)->count())->toBe(2);
+});
+
+it('preserves distinct subscriptions, customers and payments for one returning adult', function () {
+    $first = wordpressActiveRow(1);
+    $second = [...wordpressActiveRow(2), 'email' => strtoupper($first['email'])];
+    $third = [...wordpressActiveRow(3), 'email' => $first['email']];
+    $second['subscription']['created_at'] = $second['payments'][0]['created_at'] = '2026-06-01 12:00:00';
+    $third['subscription']['created_at'] = $third['payments'][0]['created_at'] = '2026-09-01 12:00:00';
+    $third['subscription']['status'] = 'pending';
+    foreach (['charged_back', 'refunded', 'failed', 'expired'] as $index => $status) {
+        $first['payments'][] = [...$second['payments'][0], 'id' => "tr_other{$index}", 'status' => $status];
+    }
+    $payload = wordpressConfirmation([$first, $third, $second]);
+    $store = route('wordpress-import.store');
+    $this->postJson($store, $payload)->assertOk()->assertJsonPath('linked', 3);
+    $this->postJson($store, $payload)->assertOk()->assertJsonPath('linked', 0);
+    $this->assertDatabaseCount('users', 2);
+    $this->assertDatabaseCount('billing_customers', 3);
+    $this->assertDatabaseCount('billing_subscriptions', 3);
+    $this->assertDatabaseCount('payment_references', 7);
+    $this->assertDatabaseHas('billing_subscriptions', ['provider_subscription_id' => 'sub_3', 'status' => 'pending']);
+    expect(Purchase::query()->distinct()->count('buyer_user_id'))->toBe(1);
+    expect(Purchase::query()->distinct()->count('person_id'))->toBe(1);
+    expect(AccessGrant::query()->active()->exists())->toBeFalse();
+});
+
+it('keeps the whole adult group in review when a subscription amount conflicts', function () {
+    $first = wordpressActiveRow(1);
+    $second = [...wordpressActiveRow(2), 'email' => $first['email']];
+    $second['subscription']['amount'] = '39.00';
+    $second['payments'][0]['created_at'] = '2026-06-01 09:00:00';
+    $payload = wordpressConfirmation([$first, $second]);
+    $this->postJson(route('wordpress-import.store'), $payload)->assertOk()->assertJsonPath('linked', 0);
+    expect(WordPressRegistration::query()->where('status', 'review')->count())->toBe(2);
+    $this->assertDatabaseEmpty('purchases');
+});
+
+it('holds every matching subscription when even one paid period overlaps', function () {
+    $first = wordpressActiveRow(1);
+    $second = [...wordpressActiveRow(2), 'email' => $first['email']];
+    $second['subscription']['created_at'] = $second['payments'][0]['created_at'] = '2026-03-31 13:00:00';
+    $third = [...wordpressActiveRow(3), 'email' => $first['email']];
+    $third['subscription']['created_at'] = $third['payments'][0]['created_at'] = '2026-06-01 13:00:00';
+    $payload = wordpressConfirmation([$second, $third, $first]);
+    $this->postJson(route('wordpress-import.store'), $payload)->assertOk()->assertJsonPath('linked', 0);
+    expect(WordPressRegistration::query()->where('reason', 'like', 'Paid periods overlap%')->count())->toBe(3);
+    $this->assertDatabaseEmpty('purchases');
 });
 
 it('archives validated registrations privately once across retries and overlapping exports', function () {

@@ -84,6 +84,7 @@ class WordPressImport
             }
 
             $linked = 0;
+            $groups = [];
             foreach ($pending as $index => $row) {
                 $assessment = $result['rows'][$index];
                 $registration = WordPressRegistration::query()->create([
@@ -93,9 +94,19 @@ class WordPressImport
                     'status' => $assessment['status'] === 'incomplete' ? 'incomplete' : 'review',
                     'reason' => $assessment['reason'],
                 ]);
-                if ($this->linker->automatic($registration, $assessment['status'])) {
+                if (isset($assessment['primary'])) {
+                    $groups[$assessment['primary'] - 1][$index] = $registration;
+                } elseif ($this->linker->automatic($registration, $assessment['status'])) {
                     $linked++;
                 }
+            }
+            foreach ($groups as $leader => $group) {
+                if (!isset($group[$leader])) {
+                    continue;
+                }
+                $primary = $group[$leader];
+                unset($group[$leader]);
+                $linked += $this->linker->consolidate($primary, $result['rows'][$leader]['status'], $group);
             }
 
             $summary = ['inserted' => count($pending), 'skipped' => $existing->count(), 'linked' => $linked];
