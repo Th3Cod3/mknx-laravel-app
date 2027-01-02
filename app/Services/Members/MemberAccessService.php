@@ -27,6 +27,7 @@ class MemberAccessService
     {
         $at ??= Carbon::now();
         $lastEnd = AccessGrant::query()
+            ->whereNull('access_hold')
             ->where('person_id', $purchase->person_id)
             ->where('kind', $purchase->kind)
             ->when($purchase->kind !== PlanKind::Fixed, fn ($query) => $query->where('purchase_id', $purchase->id))

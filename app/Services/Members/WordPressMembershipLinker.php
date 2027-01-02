@@ -7,11 +7,13 @@ use App\Enums\Memberships\PlanKind;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\BillingSubscription;
 use App\Models\Billing\PaymentReference;
+use App\Models\Members\AccessGrant;
 use App\Models\Members\Person;
 use App\Models\Members\WordPressRegistration;
 use App\Models\Memberships\Plan;
 use App\Models\Memberships\Purchase;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -19,6 +21,8 @@ use stdClass;
 
 class WordPressMembershipLinker
 {
+    public function __construct(private readonly MemberAccessService $access) {}
+
     /**
      * Only for a complete, freshly assessed group under the import lock.
      *
@@ -177,7 +181,8 @@ class WordPressMembershipLinker
             'currency' => $row->currency,
             'billing_interval' => $row->interval,
             'billing_origin' => 'wordpress',
-            'status' => 'paid',
+            'status' => array_any($row->payments, fn ($payment) => $payment->status === 'paid')
+                ? 'paid' : 'requires_review',
         ]);
         $purchase->setCreatedAt($row->created_at)->saveQuietly();
         $subscription = new BillingSubscription([
@@ -202,8 +207,32 @@ class WordPressMembershipLinker
                 'status' => $payment->status,
             ]);
             $reference->setCreatedAt($payment->created_at)->saveQuietly();
+            $this->recordPeriod($purchase, $reference, $payment);
         }
         $this->associate($registration, $purchase, $status);
+    }
+
+    /** The export only dates the attempt. Estimated periods never authorize training. */
+    private function recordPeriod(Purchase $purchase, PaymentReference $reference, stdClass $payment): void
+    {
+        $hold = match ($payment->status) {
+            'refunded', 'charged_back' => $payment->status,
+            'paid', 'open', 'authorized', 'pending' => 'pending_verification',
+            default => null,
+        };
+        if ($hold === null) {
+            return;
+        }
+        $starts = Carbon::parse($payment->created_at);
+        AccessGrant::query()->create([
+            'purchase_id' => $purchase->id,
+            'person_id' => $purchase->person_id,
+            'payment_reference_id' => $reference->id,
+            'kind' => $purchase->kind,
+            'access_hold' => $hold,
+            'starts_at' => $starts,
+            'ends_at' => $this->access->periodEnd($starts, $purchase)->utc(),
+        ]);
     }
 
     private function associate(WordPressRegistration $registration, Purchase $purchase, string $status): void

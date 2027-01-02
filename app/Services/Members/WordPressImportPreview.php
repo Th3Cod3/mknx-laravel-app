@@ -114,17 +114,9 @@ class WordPressImportPreview
                 } elseif ($row->option_id === 4 && isset($row->birthdate)
                     && Carbon::parse($row->birthdate)->addYears(18)->gt($row->created_at)) {
                     $reason = 'The adult registration has a minor’s birthdate. Verify the member and guardian.';
-                } elseif (!isset($primary[$index]) && array_any($row->payments, fn ($payment) => in_array($payment->status, [
-                    'charged_back',
-                    'refunded',
-                    'pending',
-                    'authorized',
-                    'open',
-                ], true))) {
-                    $reason = 'Check reversed or unresolved payments with Mollie before linking.';
-                } elseif (!array_any($row->payments, fn ($payment) => $payment->status === 'paid')) {
+                } elseif (!isset($primary[$index]) && !$this->hasBillingHistory($row)) {
                     $reason = 'No confirmed payment. Check the subscription and payment history with Mollie.';
-                } elseif (!isset($primary[$index]) && $this->latestPaymentFailed($row)) {
+                } elseif (!isset($primary[$index]) && $this->latestPaymentFailed($row) && !$this->hasPaymentIssue($row)) {
                     $reason = 'The most recent payment was unsuccessful.';
                 } elseif ($row->price === '0.00') {
                     $reason = 'This registration has a zero price.';
@@ -171,6 +163,9 @@ class WordPressImportPreview
                     $reason = 'No matching account or profile.';
                 }
             }
+            if ($row && in_array($status, ['new', 'matched'], true) && $this->hasPaymentIssue($row)) {
+                $reason .= ' Payment issue recorded. No training access until verified.';
+            }
             $assessments[] = ['row' => $index + 1, 'status' => $status, 'reason' => $reason];
         }
 
@@ -197,6 +192,26 @@ class WordPressImportPreview
         }
 
         return ['counts' => $counts, 'rows' => $rows];
+    }
+
+    private function hasPaymentIssue(stdClass $row): bool
+    {
+        return array_any($row->payments, fn ($payment) => in_array($payment->status, [
+            'charged_back',
+            'refunded',
+            'open',
+            'pending',
+            'authorized',
+        ], true));
+    }
+
+    private function hasBillingHistory(stdClass $row): bool
+    {
+        if ($this->hasPaymentIssue($row)) {
+            return $row->option_id === 4 && $row->subscription?->status === 'active';
+        }
+
+        return array_any($row->payments, fn ($payment) => $payment->status === 'paid');
     }
 
     private function latestPaymentFailed(stdClass $row): bool

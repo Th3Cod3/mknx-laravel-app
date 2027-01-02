@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Resources\Members\AccessGrantResource;
 use App\Models\Auth\Role;
 use App\Models\Billing\BillingCustomer;
 use App\Models\Members\AccessGrant;
@@ -106,12 +107,13 @@ it('links clear adult memberships once without changing credentials or starting 
         'billing_origin' => 'wordpress',
     ]);
     expect($user->fresh()->password)->toBe($user->password)->and($person->fresh()->phone_number)->toBeNull();
-    $this->assertDatabaseEmpty('access_grants');
+    $this->assertDatabaseCount('access_grants', 2);
+    expect(AccessGrant::query()->active()->exists())->toBeFalse();
     Mail::assertNothingSent();
     Queue::assertNothingPushed();
 });
 
-it('holds shared payers, children, reversals and conflicting birthdates for review', function () {
+it('holds tied subscriptions, children and conflicting profiles while importing reversed payments', function () {
     $person = Person::factory()->create([
         'first_name' => 'Robin',
         'last_name' => 'Example',
@@ -128,10 +130,10 @@ it('holds shared payers, children, reversals and conflicting birthdates for revi
         $reversed,
         [...wordpressActiveRow(5), 'birthdate' => '1991-01-02'],
     ]);
-    $this->postJson(route('wordpress-import.store'), $payload)->assertOk()->assertJsonPath('linked', 0);
-    expect(WordPressRegistration::query()->where('status', 'review')->count())->toBe(5);
-    $this->assertDatabaseEmpty('purchases');
-    $this->assertDatabaseCount('users', 2);
+    $this->postJson(route('wordpress-import.store'), $payload)->assertOk()->assertJsonPath('linked', 1);
+    expect(WordPressRegistration::query()->where('status', 'review')->count())->toBe(4);
+    $this->assertDatabaseHas('access_grants', ['access_hold' => 'charged_back']);
+    $this->assertDatabaseCount('users', 3);
 });
 
 it('combines adjacent adult periods with day-only birthdate differences and holds age conflicts', function () {
@@ -196,6 +198,56 @@ it('holds every matching subscription when even one paid period overlaps', funct
     $this->postJson(route('wordpress-import.store'), $payload)->assertOk()->assertJsonPath('linked', 0);
     expect(WordPressRegistration::query()->where('reason', 'like', 'Paid periods overlap%')->count())->toBe(3);
     $this->assertDatabaseEmpty('purchases');
+});
+
+it('reconstructs held periods without granting access or changing the subscription', function () {
+    $this->travelTo('2026-03-15 12:00:00');
+    $row = wordpressActiveRow(1);
+    foreach (['charged_back', 'refunded', 'pending', 'failed'] as $index => $status) {
+        $row['payments'][] = [...$row['payments'][0], 'id' => "tr_extra{$index}", 'status' => $status];
+    }
+    $payload = wordpressConfirmation([$row]);
+    $store = route('wordpress-import.store');
+    $this->postJson($store, $payload)->assertOk()->assertJsonPath('linked', 1);
+    $this->postJson($store, $payload)->assertOk()->assertJsonPath('linked', 0);
+    $this->assertDatabaseHas('billing_subscriptions', ['status' => 'active', 'billing_owner' => 'wordpress']);
+    $this->assertDatabaseCount('payment_references', 5);
+    $this->assertDatabaseCount('access_grants', 4);
+    expect(AccessGrant::query()->active()->exists())->toBeFalse();
+    $statuses = fn () => AccessGrant::query()
+        ->with(['person', 'purchase'])
+        ->get()
+        ->map(fn ($grant) => AccessGrantResource::make($grant)->resolve()['status'])
+        ->all();
+    expect($statuses())->toEqualCanonicalizing([
+        'charged_back',
+        'refunded',
+        'pending_verification',
+        'pending_verification',
+    ]);
+    $this->travelTo('2026-04-02 12:00:00');
+    expect($statuses())->toEqualCanonicalizing([
+        'charged_back',
+        'refunded',
+        'expired',
+        'expired',
+    ]);
+});
+
+it('preserves older chargebacks when a later paid adult membership passes the remaining checks', function () {
+    $row = wordpressActiveRow(1);
+    $row['payments'][] = [
+        ...$row['payments'][0],
+        'id' => 'tr_old',
+        'created_at' => '2026-02-01 09:00:00',
+        'status' => 'charged_back',
+    ];
+    $this->postJson(route('wordpress-import.store'), wordpressConfirmation([$row]))
+        ->assertOk()
+        ->assertJsonPath('linked', 1);
+    $this->assertDatabaseHas('payment_references', ['provider_resource_id' => 'tr_old', 'status' => 'charged_back']);
+    $this->assertDatabaseHas('access_grants', ['access_hold' => 'charged_back']);
+    expect(AccessGrant::query()->active()->exists())->toBeFalse();
 });
 
 it('archives validated registrations privately once across retries and overlapping exports', function () {

@@ -19,6 +19,7 @@ class AccessGrant extends Model
         'person_id',
         'purchase_id',
         'payment_reference_id',
+        'access_hold',
         'kind',
         'remaining_visits',
         'weekly_limit',
@@ -46,7 +47,8 @@ class AccessGrant extends Model
     {
         $now = now();
 
-        $query->where('starts_at', '<=', $now)
+        $query->whereNull('access_hold')
+            ->where('starts_at', '<=', $now)
             ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', $now))
             ->where(fn ($query) => $query->whereNull('remaining_visits')->orWhere('remaining_visits', '>', 0));
     }
