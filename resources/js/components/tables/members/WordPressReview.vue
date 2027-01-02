@@ -56,6 +56,30 @@ const groupRows = computed(() => {
 const linkingChildren = computed(() =>
   group.rows.some((d, i) => d.action === 'link' && groupRows.value[i]?.membership === 'Child')
 );
+const separateAdults = computed(() => group.rows.some((row) => row.action === 'paid_for_adult'));
+const samePerson = computed(() => group.rows.some((row) => row.action === 'same_person'));
+const payerRows = computed(() =>
+  groupRows.value.filter((row, i) => row.membership === 'Adult' && group.rows[i]?.action === 'link')
+);
+const payerError = computed(() => {
+  if (payerRows.value.length > 1)
+    return 'Choose one payer profile. For a second subscription, select “Same person — additional subscription”.';
+  if ((samePerson.value || separateAdults.value) && !selected.value?.payer && !payerRows.value.length)
+    return 'Choose “Payer’s own membership” for the person who owns this email.';
+  return '';
+});
+
+function payerActions(row: Row) {
+  const skip = { title: 'Leave open', value: 'skip' };
+  if (row.membership !== 'Adult') return [skip, ...actions];
+  return [
+    skip,
+    { title: 'Payer’s own membership', value: 'link' },
+    { title: 'Same person — additional subscription', value: 'same_person' },
+    { title: 'Pay for another adult · Create separate profile', value: 'paid_for_adult' },
+    ...actions.filter((item) => item.value !== 'link'),
+  ];
+}
 const list = useHttp<Record<string, never>, Summary>({});
 const batch = useHttp<Batch, { saved: number }>({ rows: [], action: 'historical', notes: '' });
 const checked = ref<string[]>([]);
@@ -185,7 +209,10 @@ async function inspect(id: string) {
   decision.clearErrors();
   try {
     selected.value = await detail.submit(details(id));
-    if (selected.value.data.status === 'review' && selected.value.peers.length) {
+    if (
+      selected.value.data.status === 'review' &&
+      (selected.value.peers.length || (selected.value.payer && selected.value.data.membership === 'Adult'))
+    ) {
       group.reset();
       group.clearErrors();
       group.rows = groupRows.value.map((row) => ({
@@ -215,8 +242,21 @@ function suggestion(row: Row, record: Registration) {
   if (record.payments.some((p) => ['charged_back', 'refunded', 'open', 'pending', 'authorized'].includes(p.status)))
     return 'Verify reversals and outstanding payments in Mollie before linking.';
   if (row.membership === 'Child') return 'Verify the guardian, name and birthdate before choosing a child.';
+  const first = record.first_name.trim().toLowerCase();
+  if (
+    groupRows.value.some((other) => {
+      const name = other.record.first_name.trim().toLowerCase();
+      return (
+        other.id !== row.id &&
+        other.membership === 'Adult' &&
+        other.record.last_name.toLowerCase() === record.last_name.toLowerCase() &&
+        (name.startsWith(`${first} `) || first.startsWith(`${name} `))
+      );
+    })
+  )
+    return 'Possible middle name difference. If verified, choose the payer’s own membership once and “Same person” for the other subscription.';
   if (groupRows.value.filter((r) => r.membership === 'Adult').length > 1)
-    return 'Compare paid dates and birthdates. Keep a replacement’s earlier history or flag a duplicate.';
+    return 'Check who trained under this registration. A shared email can cover different adults.';
   return 'Check the adult identity and billing history before linking.';
 }
 
@@ -327,7 +367,7 @@ async function submit() {
         >
       </template>
     </VDataTable>
-    <VDialog v-model="batchOpen" max-width="540" :persistent="batch.processing">
+    <VDialog v-model="batchOpen" max-width="540" scrollable :persistent="batch.processing">
       <VCard
         :title="
           batch.action === 'recover'
@@ -351,16 +391,23 @@ async function submit() {
               #{{ row.registration_id }} · {{ row.name }} · {{ row.membership }}
             </li>
           </ul>
-          <VTextarea v-model="batch.notes" label="Reason for all selected records" rows="2" maxlength="1000" />
-          <VAlert v-if="batchError" type="error" variant="tonal">{{ batchError }}</VAlert>
+          <VTextarea
+            v-model="batch.notes"
+            label="Reason for all selected records (optional)"
+            rows="2"
+            maxlength="1000"
+          />
         </VCardText>
+        <div v-if="batchError" class="mx-4 max-h-[30dvh] flex-none overflow-auto wrap-anywhere">
+          <VAlert type="error" variant="tonal">{{ batchError }}</VAlert>
+        </div>
         <VCardActions>
           <VBtn :disabled="batch.processing" @click="batchOpen = false">Cancel</VBtn>
           <VBtn
             color="primary"
             variant="flat"
             :loading="batch.processing"
-            :disabled="!batch.notes.trim() || !batchRows.length"
+            :disabled="!batchRows.length"
             @click="submitBatch"
           >
             {{ batch.action === 'recover' ? 'Link' : 'Confirm' }} {{ batchRows.length }}
@@ -371,69 +418,123 @@ async function submit() {
     </VDialog>
     <VDialog v-model="groupOpen" max-width="820" scrollable :persistent="group.processing">
       <VCard v-if="selected && groupOpen" title="Review payer">
-        <VCardText class="grid gap-4 wrap-anywhere">
-          <div>
-            <p class="font-semibold">{{ selected.data.email }} · {{ groupRows.length }} registrations</p>
-            <p>
-              Existing payer: {{ selected.payer || 'None' }}. Choose a decision for each registration or leave it open.
-            </p>
+        <VCardText class="grid auto-rows-max gap-3 wrap-anywhere">
+          <div class="flex flex-wrap justify-between gap-x-4 text-sm">
+            <strong
+              >{{ selected.data.email }} · {{ groupRows.length }}
+              {{ groupRows.length === 1 ? 'registration' : 'registrations' }}</strong
+            >
+            <span>Existing payer: {{ selected.payer || 'None' }}</span>
           </div>
-          <section v-for="(row, i) in groupRows" :key="row.id" class="grid gap-2">
-            <VDivider />
-            <h3 class="font-semibold">
-              #{{ row.registration_id }} ·
-              <span>{{ row.name }}</span>
-              · {{ row.membership }} · {{ row.record.birthdate || 'Birthdate unknown' }}
-            </h3>
-            <p>{{ row.reason }} {{ suggestion(row, row.record) }}</p>
-            <p>
-              {{ row.subscription }} · {{ row.record.subscription?.id || 'No subscription' }} ·
-              {{ row.record.customer_id }} · {{ formatCurrency(row.record.price) }} / month
-            </p>
-            <details>
+          <section
+            v-for="(row, i) in groupRows"
+            :key="row.id"
+            class="grid min-w-0 items-start gap-x-4 gap-y-2 text-sm leading-5 md:grid-cols-[1fr_22rem]"
+          >
+            <VDivider class="col-span-full" />
+            <div class="min-w-0">
+              <h3 class="m-0! text-base font-semibold">
+                #{{ row.registration_id }} ·
+                <span>{{ row.name }}</span>
+              </h3>
+              <div>
+                {{ row.membership }} · {{ row.record.birthdate || 'Birthdate unknown' }} ·
+                {{ formatCurrency(row.record.price) }}/month
+              </div>
+              <div>{{ row.subscription }} · {{ row.record.subscription?.id || 'No subscription' }}</div>
+            </div>
+            <div class="grid min-w-0 gap-2">
+              <VSelect
+                v-model="group.rows[i].action"
+                :items="payerActions(row)"
+                :label="`Decision for #${row.registration_id}`"
+                @update:model-value="
+                  group.verified = false;
+                  group.rows.forEach((item) => (item.acknowledged = false));
+                  group.clearErrors();
+                  saveError = '';
+                "
+                density="compact"
+                hide-details
+              />
+              <div v-if="group.rows[i].action === 'same_person'">
+                Same profile as {{ selected.payer || payerRows[0]?.name || 'the payer' }}. Separate subscription.
+              </div>
+              <div v-if="group.rows[i].action === 'paid_for_adult'">
+                {{ selected.payer || payerRows[0]?.name || 'The payer' }} pays for {{ row.name }}. Separate profile
+                without email or login. No guardian or profile access.
+              </div>
+              <VSelect
+                v-if="row.membership === 'Child' && group.rows[i].action === 'link'"
+                v-model="group.rows[i].child"
+                :items="[...selected.children, { title: 'Create a separate child', value: 'new' }]"
+                label="Child of this guardian"
+                density="compact"
+                hide-details
+              />
+            </div>
+            <details class="col-span-full">
               <summary class="cursor-pointer font-medium">
-                Payment history · {{ row.paid_count }} / {{ row.payment_count }} paid
+                Review details · {{ row.paid_count }} of {{ row.payment_count }} paid
               </summary>
-              <p v-for="(payment, index) in row.record.payments" :key="index">
+              <div class="my-2">{{ row.reason }} {{ suggestion(row, row.record) }}</div>
+              <strong>Customer {{ row.record.customer_id }}</strong>
+              <div v-for="(payment, index) in row.record.payments" :key="index">
                 {{ payment.created_at }} · {{ payment.id }} · {{ formatCurrency(payment.amount) }} ·
                 {{ payment.status }}
-              </p>
+              </div>
             </details>
-            <VSelect
-              v-model="group.rows[i].action"
-              :items="[{ title: 'Leave open', value: 'skip' }, ...actions]"
-              :label="`Decision for #${row.registration_id}`"
-              hide-details
-            />
-            <VSelect
-              v-if="row.membership === 'Child' && group.rows[i].action === 'link'"
-              v-model="group.rows[i].child"
-              :items="[...selected.children, { title: 'Create a separate child', value: 'new' }]"
-              label="Child of this guardian"
-              hide-details
-            />
           </section>
           <VDivider />
           <div v-if="linkingChildren" class="grid gap-3 sm:grid-cols-2">
             <VTextField v-model="group.guardian_first_name" label="Verified guardian first name" hide-details />
             <VTextField v-model="group.guardian_last_name" label="Verified guardian last name" hide-details />
           </div>
-          <VTextarea v-model="group.notes" label="Reason for these decisions" rows="2" maxlength="1000" hide-details />
-          <p>Linking can create a payer and memberships. Training access and Mollie billing stay unchanged.</p>
+          <VTextarea v-model="group.notes" label="Reason (optional)" rows="2" maxlength="1000" hide-details />
+          <div class="text-sm">
+            Linking can create a payer and memberships. Training access and Mollie billing stay unchanged.
+          </div>
           <VCheckbox
             v-model="group.verified"
-            label="I verified the selected decisions, identities, guardianships and billing history."
+            :label="
+              separateAdults
+                ? 'I verified the payer, each separate adult’s identity and age, any guardianships and the billing history.'
+                : 'I verified the selected decisions, identities, guardianships and billing history.'
+            "
             hide-details
           />
-          <VAlert v-if="saveError" type="error" variant="tonal">{{ saveError }}</VAlert>
         </VCardText>
+        <div v-if="payerError || saveError" class="mx-4 max-h-[30dvh] flex-none overflow-auto wrap-anywhere">
+          <VAlert
+            v-if="!payerError && group.rows.some((_, i) => group.errors[`rows.${i}.acknowledged`])"
+            type="warning"
+            variant="tonal"
+          >
+            <strong>Confirm the identity before linking. The payer’s profile will stay unchanged.</strong>
+            <template v-for="(item, i) in group.rows" :key="item.id">
+              <VCheckbox
+                v-if="group.errors[`rows.${i}.acknowledged`]"
+                v-model="item.acknowledged"
+                :label="`${group.errors[`rows.${i}.acknowledged`]} I verified this is the same adult.`"
+                hide-details
+                density="compact"
+              />
+            </template>
+          </VAlert>
+          <VAlert v-else :type="payerError ? 'warning' : 'error'" variant="tonal">{{ payerError || saveError }}</VAlert>
+        </div>
         <VCardActions>
           <VBtn :disabled="group.processing" @click="groupOpen = false">Cancel</VBtn>
           <VBtn
             color="primary"
             variant="flat"
             :loading="group.processing"
-            :disabled="!group.verified || !group.notes.trim() || group.rows.every((r) => r.action === 'skip')"
+            :disabled="
+              !!payerError ||
+              !group.verified ||
+              group.rows.every((r) => r.action === 'skip') ||
+              group.rows.some((item, i) => group.errors[`rows.${i}.acknowledged`] && !item.acknowledged)
+            "
             @click="submitPayer"
             >Confirm payer decisions</VBtn
           >
@@ -491,7 +592,17 @@ async function submit() {
             </VTable>
           </details>
           <p v-for="(entry, index) in selected.history" :key="index">
-            <strong>{{ entry.date }} · {{ entry.action }}</strong> · {{ entry.notes }}
+            <strong
+              >{{ entry.date }} ·
+              {{
+                entry.action === 'paid_for_adult'
+                  ? 'Paid for another adult'
+                  : entry.action === 'same_person'
+                    ? 'Additional subscription for the same person'
+                    : entry.action
+              }}</strong
+            >
+            <span v-if="entry.notes"> · {{ entry.notes }}</span>
           </p>
           <template v-if="selected.data.status === 'review' || canReopen">
             <VDivider />
@@ -521,16 +632,12 @@ async function submit() {
             <p v-else>
               Keep the original registration and payment history. No membership will be created or cancelled.
             </p>
-            <VTextarea
-              v-model="decision.notes"
-              label="Reason for this decision"
-              rows="2"
-              counter="1000"
-              maxlength="1000"
-            />
-            <VAlert v-if="saveError" type="error" variant="tonal">{{ saveError }}</VAlert>
+            <VTextarea v-model="decision.notes" label="Reason (optional)" rows="2" counter="1000" maxlength="1000" />
           </template>
         </VCardText>
+        <div v-if="saveError" class="mx-4 max-h-[30dvh] flex-none overflow-auto wrap-anywhere">
+          <VAlert type="error" variant="tonal">{{ saveError }}</VAlert>
+        </div>
         <VCardActions>
           <VBtn :disabled="decision.processing" @click="open = false">Close</VBtn>
           <VBtn
@@ -538,7 +645,7 @@ async function submit() {
             variant="flat"
             color="primary"
             :loading="decision.processing"
-            :disabled="!decision.notes.trim() || (decision.action === 'link' && !decision.verified)"
+            :disabled="decision.action === 'link' && !decision.verified"
             @click="submit"
           >
             {{ canReopen ? 'Reopen review' : decision.action === 'link' ? 'Link membership' : 'Save decision' }}

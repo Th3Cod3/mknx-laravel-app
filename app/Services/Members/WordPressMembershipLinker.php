@@ -21,7 +21,10 @@ use stdClass;
 
 class WordPressMembershipLinker
 {
-    public function __construct(private readonly MemberAccessService $access) {}
+    public function __construct(
+        private readonly MemberAccessService $access,
+        private readonly WordPressImportPreview $preview,
+    ) {}
 
     /**
      * Only for a complete, freshly assessed group under the import lock.
@@ -92,8 +95,12 @@ class WordPressMembershipLinker
         return true;
     }
 
-    /** @param array<string, mixed> $decision */
-    public function reviewed(WordPressRegistration $registration, array $decision): void
+    /**
+     * @param array<string, mixed> $decision
+     *
+     * @return string|null identity discrepancy to acknowledge or include in the review audit
+     */
+    public function reviewed(WordPressRegistration $registration, array $decision): ?string
     {
         $row = $registration->source_data;
         $paymentIds = array_map('strtolower', array_column($row->payments, 'id'));
@@ -104,6 +111,26 @@ class WordPressMembershipLinker
             || !array_any($row->payments, fn ($payment) => $payment->status === 'paid')
             || array_any($row->payments, fn ($payment) => $payment->amount !== $row->price)) {
             throw ValidationException::withMessages(['action' => 'Verify the source and billing terms before linking.']);
+        }
+
+        if (in_array($decision['action'], ['paid_for_adult', 'same_person'], true)) {
+            $payer = $this->payer($row);
+            if (!$payer || !$payer->person) {
+                throw ValidationException::withMessages(['rows' => 'Select the payer’s own membership first.']);
+            }
+            $warning = null;
+            if ($decision['action'] === 'same_person') {
+                $member = $payer->person;
+                $warning = $this->samePersonWarning($member, $row);
+                if ($warning && empty($decision['acknowledged'])) {
+                    return $warning;
+                }
+            } else {
+                $member = $this->separateAdult($payer, $row);
+            }
+            $this->link($registration, $payer, $member, 'resolved');
+
+            return $warning;
         }
 
         $child = $row->option_id === 5;
@@ -126,6 +153,75 @@ class WordPressMembershipLinker
         }
         $member = $child ? $this->child($adult, $row, $decision['child']) : $adult;
         $this->link($registration, $payer, $member, 'resolved');
+
+        return null;
+    }
+
+    private function samePersonWarning(Person $person, stdClass $row): ?string
+    {
+        if ($row->option_id !== 4) {
+            throw ValidationException::withMessages(['rows' => 'Verify the child and guardian separately.']);
+        }
+
+        $history = WordPressRegistration::query()
+            ->where('person_id', $person->id)
+            ->whereNotNull('purchase_id')
+            ->lockForUpdate()
+            ->get()
+            ->map(fn ($registration) => $registration->source_data)
+            ->all();
+        if (!$history || $this->preview->paidPeriodsOverlap([...$history, $row])) {
+            throw ValidationException::withMessages([
+                'rows' => "Check the payer’s linked subscriptions and paid periods for #{$row->id}.",
+            ]);
+        }
+
+        $issues = [];
+        $first = Str::lower(Str::squish($person->first_name));
+        $other = Str::lower(Str::squish($row->first_name));
+        if (Str::lower($person->last_name) !== Str::lower($row->last_name)
+            || ($first !== $other && !str_starts_with($first, $other . ' ') && !str_starts_with($other, $first . ' '))) {
+            $issues[] = 'the name differs';
+        }
+        if (isset($row->birthdate)) {
+            $birthdate = Carbon::parse($row->birthdate);
+            if ($person->birthdate && $person->birthdate->toDateString() !== $row->birthdate) {
+                $issues[] = 'the birthdate differs';
+            }
+            if ($birthdate->addYears(18)->gt($row->created_at)) {
+                $issues[] = 'the recorded age was under 18 at registration';
+            }
+        }
+
+        return $issues ? "Registration #{$row->id}: " . implode(' and ', $issues) . '.' : null;
+    }
+
+    private function separateAdult(User $payer, stdClass $row): Person
+    {
+        if ($row->option_id !== 4 || (isset($row->birthdate)
+            && Carbon::parse($row->birthdate)->addYears(18)->gt($row->created_at))) {
+            throw ValidationException::withMessages(['rows' => 'A separate adult profile requires a verified adult.']);
+        }
+
+        $memberIds = Purchase::query()->where('buyer_user_id', $payer->id)->select('person_id');
+        $exists = Person::query()
+            ->whereIn('id', $memberIds)
+            ->where(DB::raw('LOWER(first_name)'), Str::lower($row->first_name))
+            ->where(DB::raw('LOWER(last_name)'), Str::lower($row->last_name))
+            ->exists();
+        if ($exists || ($payer->person && $this->matches($payer->person, $row))) {
+            throw ValidationException::withMessages(['rows' => 'This payer already has a member with that name.']);
+        }
+
+        $member = new Person([
+            'first_name' => $row->first_name,
+            'last_name' => $row->last_name,
+            'type' => 'member',
+        ]);
+        $member->birthdate = $row->birthdate ?? null;
+        $member->saveQuietly();
+
+        return $member;
     }
 
     private function child(Person $adult, stdClass $row, string $choice): Person

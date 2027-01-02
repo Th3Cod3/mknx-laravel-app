@@ -21,7 +21,7 @@ class BulkWordPressReviewRequest extends FormRequest
             'rows.*.id' => ['required', 'uuid', 'distinct:ignore_case'],
             'rows.*.revision' => ['required', 'integer', 'min:1'],
             'action' => ['required', 'string', 'in:historical,ignored,recover'],
-            'notes' => ['required', 'string', 'max:1000'],
+            'notes' => ['nullable', 'string', 'max:1000'],
         ];
     }
 }

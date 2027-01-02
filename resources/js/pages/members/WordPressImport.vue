@@ -20,7 +20,7 @@ defineOptions({
 const http = useHttp<{ file: File | null }, Preview>({ file: null });
 const save = useHttp<
   { file: File | null; confirmation: string; confirmed: boolean },
-  { inserted: number; skipped: number; linked: number }
+  { inserted: number; skipped: number; linked: number; refreshed?: number }
 >({
   file: null,
   confirmation: '',
@@ -53,6 +53,7 @@ async function confirmImport() {
   try {
     const response = await save.submit(store());
     receipt.value = `${response.inserted} registrations saved · ${response.linked} linked · ${response.skipped} already saved.`;
+    if (response.refreshed) receipt.value += ` ${response.refreshed} archived billing histories refreshed.`;
     result.value = null;
     confirming.value = false;
   } catch {

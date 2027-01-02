@@ -23,7 +23,7 @@ class WordPressImportPreview
      *
      * @return array{
      *     counts: array{new: int, matched: int, unchanged: int, incomplete: int, review: int, invalid: int},
-     *     rows: list<array{row: int, status: string, reason: string, primary?: int}>
+     *     rows: list<array{row: int, status: string, reason: string, primary?: int, reference_conflict?: bool}>
      * }
      */
     public function compare(array $registrations): array
@@ -66,7 +66,7 @@ class WordPressImportPreview
             $payments = $payments->union($references);
         }
 
-        [$duplicates, $groups] = $this->conflicts($registrations);
+        [$duplicates, $groups, $referenceConflicts] = $this->conflicts($registrations);
         $primary = [];
         foreach ($groups as $leader => $indices) {
             foreach ($indices as $index) {
@@ -176,6 +176,9 @@ class WordPressImportPreview
         }
         $rows = [];
         foreach ($assessments as $index => $assessment) {
+            if (isset($referenceConflicts[$index])) {
+                $assessment['reference_conflict'] = true;
+            }
             if (isset($primary[$index]) && in_array($assessment['status'], ['new', 'matched'], true)) {
                 $leader = $primary[$index];
                 if ($mergeable[$leader]) {
@@ -213,6 +216,37 @@ class WordPressImportPreview
         }
 
         return $reversed !== null && $paid !== null && $paid > $reversed;
+    }
+
+    /** @param array<int, stdClass> $group */
+    public function paidPeriodsOverlap(array $group): bool
+    {
+        $periods = [];
+        $timezone = Config::string('app.gym_timezone');
+        foreach ($group as $index => $row) {
+            $interval = BillingInterval::parse($row->interval);
+            if (!$interval) {
+                return true;
+            }
+            foreach ($row->payments as $payment) {
+                if ($payment->status === 'paid') {
+                    $start = Carbon::parse($payment->created_at)->setTimezone($timezone)->startOfDay();
+                    $periods[] = [$start->timestamp, $interval->endFrom($start)->timestamp, $index];
+                }
+            }
+        }
+        sort($periods);
+        $lastEnd = null;
+        $previous = null;
+        foreach ($periods as [$start, $end, $index]) {
+            if ($previous !== $index && $lastEnd !== null && $start < $lastEnd) {
+                return true;
+            }
+            $previous = $index;
+            $lastEnd = $lastEnd === null ? $end : max($lastEnd, $end);
+        }
+
+        return false;
     }
 
     private function hasPaymentIssue(stdClass $row): bool
@@ -292,13 +326,14 @@ class WordPressImportPreview
      *
      * @param list<array{record: ?stdClass, references: list<string>}> $registrations
      *
-     * @return array{array<int, string>, array<int, list<int>>}
+     * @return array{array<int, string>, array<int, list<int>>, array<int, true>}
      */
     private function conflicts(array $registrations): array
     {
         $seen = [];
         $identities = [];
         $conflicts = [];
+        $referenceConflicts = [];
         $payers = [];
         $groupsByEmail = [];
         $mergeGroups = [];
@@ -321,9 +356,11 @@ class WordPressImportPreview
             foreach ($references as $reference) {
                 $reference = strtolower($reference);
                 if ($row && array_diff($prior[$reference] ?? [], [$row->id])) {
+                    $referenceConflicts[$index] = true;
                     $conflicts[$index] = 'A billing reference also appears on a different saved registration.';
                 }
                 if (isset($seen[$reference])) {
+                    $referenceConflicts[$seen[$reference]] = $referenceConflicts[$index] = true;
                     $type = explode(':', $reference, 2)[0];
                     $conflicts[$seen[$reference]] = $conflicts[$index] = "Duplicate {$type} ID in this file.";
                 }
@@ -376,11 +413,11 @@ class WordPressImportPreview
             }
         }
 
-        return [$conflicts, $mergeGroups];
+        return [$conflicts, $mergeGroups, $referenceConflicts];
     }
 
     /**
-     * The payer email and full name already match. Tolerate day-only differences for adults.
+     * Callers check names and payer identity. Tolerate day-only differences for adults.
      *
      * @param array<int, stdClass> $group
      */
@@ -406,36 +443,5 @@ class WordPressImportPreview
         }
 
         return $leader;
-    }
-
-    /** @param array<int, stdClass> $group */
-    private function paidPeriodsOverlap(array $group): bool
-    {
-        $periods = [];
-        $timezone = Config::string('app.gym_timezone');
-        foreach ($group as $index => $row) {
-            $interval = BillingInterval::parse($row->interval);
-            if (!$interval) {
-                return true;
-            }
-            foreach ($row->payments as $payment) {
-                if ($payment->status === 'paid') {
-                    $start = Carbon::parse($payment->created_at)->setTimezone($timezone)->startOfDay();
-                    $periods[] = [$start->timestamp, $interval->endFrom($start)->timestamp, $index];
-                }
-            }
-        }
-        sort($periods);
-        $lastEnd = null;
-        $previous = null;
-        foreach ($periods as [$start, $end, $index]) {
-            if ($previous !== $index && $lastEnd !== null && $start < $lastEnd) {
-                return true;
-            }
-            $previous = $index;
-            $lastEnd = $lastEnd === null ? $end : max($lastEnd, $end);
-        }
-
-        return false;
     }
 }

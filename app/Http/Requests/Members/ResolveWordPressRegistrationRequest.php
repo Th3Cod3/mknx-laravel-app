@@ -23,7 +23,7 @@ class ResolveWordPressRegistrationRequest extends FormRequest
         return [
             'revision' => ['required', 'integer', 'min:1'],
             'action' => ['required', 'string', 'in:link,historical,duplicate,ignored,reopen'],
-            'notes' => ['required', 'string', 'max:1000'],
+            'notes' => ['nullable', 'string', 'max:1000'],
             'verified' => ['boolean', 'required_if:action,link', 'accepted_if:action,link'],
             'guardian_first_name' => ['nullable', 'string', 'max:255'],
             'guardian_last_name' => ['nullable', 'string', 'max:255'],

@@ -17,12 +17,17 @@ class ReviewWordPressPayerRequest extends FormRequest
     {
         return [
             'rows' => ['required', 'list', 'max:1000'],
-            'rows.*' => ['array:id,revision,action,child'],
+            'rows.*' => ['array:id,revision,action,child,acknowledged'],
+            'rows.*.acknowledged' => ['sometimes', 'boolean'],
             'rows.*.id' => ['required', 'uuid', 'distinct:ignore_case'],
             'rows.*.revision' => ['required', 'integer', 'min:1'],
-            'rows.*.action' => ['required', 'string', 'in:link,historical,duplicate,ignored,skip'],
+            'rows.*.action' => [
+                'required',
+                'string',
+                'in:link,same_person,paid_for_adult,historical,duplicate,ignored,skip',
+            ],
             'rows.*.child' => ['nullable', 'string', 'max:36'],
-            'notes' => ['required', 'string', 'max:1000'],
+            'notes' => ['nullable', 'string', 'max:1000'],
             'verified' => ['required', 'boolean', 'accepted'],
             'guardian_first_name' => ['nullable', 'string', 'max:255'],
             'guardian_last_name' => ['nullable', 'string', 'max:255'],

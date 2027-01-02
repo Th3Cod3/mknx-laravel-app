@@ -34,7 +34,7 @@ class WordPressImport
     /**
      * @param list<array{record: ?stdClass, references: list<string>}> $rows
      *
-     * @return array{inserted: int, skipped: int, linked: int}
+     * @return array{inserted: int, skipped: int, linked: int, refreshed?: int}
      */
     public function store(array $rows, string $hash, string $token): array
     {
@@ -62,6 +62,7 @@ class WordPressImport
                 ->get()
                 ->keyBy('registration_id');
             $pending = [];
+            $refresh = [];
             foreach ($rows as $index => ['record' => $row]) {
                 if (!$row) {
                     throw ValidationException::withMessages(['file' => 'Fix invalid rows before importing.']);
@@ -70,17 +71,33 @@ class WordPressImport
                 if (!$saved) {
                     $pending[$index] = $row;
                 } elseif (serialize($saved->source_data) !== serialize($row)) {
+                    if (config('features.migration_mode') && $this->billingUpdate($saved->source_data, $row)) {
+                        $refresh[$index] = $saved;
+
+                        continue;
+                    }
+
                     throw ValidationException::withMessages([
                         'file' => "Registration {$row->id} differs from its saved copy. No changes were made.",
                     ]);
                 }
             }
-            if (!$pending) {
+            if (!$pending && !$refresh) {
                 return ['inserted' => 0, 'skipped' => count($rows), 'linked' => 0];
             }
             $result = $this->preview->compare($rows);
             if (hash('sha256', serialize($result)) !== $preview['assessment']) {
                 throw ValidationException::withMessages(['file' => 'The results changed. Preview the file again.']);
+            }
+
+            foreach ($refresh as $index => $saved) {
+                $row = $rows[$index]['record'];
+                if (!$row || $row->source_conflict || isset($result['rows'][$index]['reference_conflict'])) {
+                    throw ValidationException::withMessages(['file' => 'Check conflicting billing references.']);
+                }
+                $saved->source_data = $row;
+                $saved->revision++;
+                $saved->save();
             }
 
             $linked = 0;
@@ -109,10 +126,38 @@ class WordPressImport
                 $linked += $this->linker->consolidate($primary, $result['rows'][$leader]['status'], $group);
             }
 
-            $summary = ['inserted' => count($pending), 'skipped' => $existing->count(), 'linked' => $linked];
+            $summary = ['inserted' => count($pending), 'skipped' => $existing->count() - count($refresh), 'linked' => $linked];
+            if ($refresh) {
+                $summary['refreshed'] = count($refresh);
+            }
             activity('wordpress-import')->causedBy(requiredAuthUser())->withProperties($summary)->log('imported');
 
             return $summary;
         });
+    }
+
+    /** Keep identity, terms, historical references and review decisions intact. Mollie verifies native billing. */
+    private function billingUpdate(stdClass $previous, stdClass $next): bool
+    {
+        $identity = static function (stdClass $row): array {
+            $fields = (array) $row;
+            unset($fields['payments'], $fields['subscription']);
+            $subscription = (array) $row->subscription;
+            unset($subscription['status']);
+
+            return [$fields, $subscription];
+        };
+        if ($identity($previous) !== $identity($next)) {
+            return false;
+        }
+        $payments = array_column($next->payments, null, 'id');
+        foreach ($previous->payments as $payment) {
+            $current = $payments[$payment->id] ?? null;
+            if (!$current || $payment->amount !== $current->amount || $payment->created_at !== $current->created_at) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

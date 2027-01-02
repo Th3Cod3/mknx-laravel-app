@@ -91,7 +91,7 @@ class WordPressRegistrationController extends Controller
             if ($action === 'link') {
                 $linker->reviewed($row, $data);
             }
-            $this->recordDecision($row, $action, $data['notes']);
+            $this->recordDecision($row, $action, $data['notes'] ?? null);
         });
 
         return response()->json(['saved' => true])->header('Cache-Control', 'private, no-store');
@@ -116,7 +116,7 @@ class WordPressRegistrationController extends Controller
                 if ($recover && (!isset($eligible[$row->id]) || !$linker->automatic($row, $eligible[$row->id]))) {
                     throw ValidationException::withMessages(['rows' => 'A match requires review. Refresh the list.']);
                 }
-                $this->recordDecision($row, $data['action'], $data['notes']);
+                $this->recordDecision($row, $data['action'], $data['notes'] ?? null);
             }
         });
 
@@ -132,13 +132,19 @@ class WordPressRegistrationController extends Controller
                 ->whereIn('id', array_keys($decisions))
                 ->lockForUpdate()
                 ->get()
-                ->sortBy(fn ($row) => $row->source_data->option_id);
+                ->sortBy(fn ($row) => match (true) {
+                    in_array($decisions[$row->id]['action'] ?? null, ['paid_for_adult', 'same_person'], true) => 1,
+                    $row->source_data->option_id === 5 => 2,
+                    default => 0,
+                });
             $emails = $rows->map(fn ($row) => Str::lower($row->source_data->email))->unique();
             if ($rows->count() !== count($decisions) || $emails->count() !== 1) {
                 throw ValidationException::withMessages(['rows' => 'Review one payer email at a time.']);
             }
             $saved = 0;
-            $adultLinked = false;
+            $warnings = [];
+            $positions = array_flip(array_keys($decisions));
+            $payerLinked = false;
             foreach ($rows as $row) {
                 $decision = $decisions[$row->id] ?? null;
                 if (!isset($decision['action'], $decision['revision'])) {
@@ -149,17 +155,30 @@ class WordPressRegistrationController extends Controller
                 if ($action === 'skip') {
                     continue;
                 }
-                if ($action === 'link') {
-                    if ($row->source_data->option_id === 4) {
-                        if ($adultLinked) {
-                            throw ValidationException::withMessages(['rows' => 'Verify additional adult subscriptions separately.']);
+                $warning = null;
+                if (in_array($action, ['link', 'same_person', 'paid_for_adult'], true)) {
+                    if ($action === 'link' && $row->source_data->option_id === 4) {
+                        if ($payerLinked) {
+                            throw ValidationException::withMessages(['rows' => 'Choose one payer membership.']);
                         }
-                        $adultLinked = true;
+                        $payerLinked = true;
                     }
-                    $linker->reviewed($row, [...$data, 'child' => $decision['child'] ?? null]);
+                    $warning = $linker->reviewed($row, [
+                        ...$decision,
+                        'guardian_first_name' => $data['guardian_first_name'] ?? null,
+                        'guardian_last_name' => $data['guardian_last_name'] ?? null,
+                    ]);
+                    if ($warning && empty($decision['acknowledged'])) {
+                        $warnings["rows.{$positions[$row->id]}.acknowledged"] = $warning;
+
+                        continue;
+                    }
                 }
-                $this->recordDecision($row, $action, $data['notes']);
+                $this->recordDecision($row, $action, $data['notes'] ?? null, $warning);
                 $saved++;
+            }
+            if ($warnings) {
+                throw ValidationException::withMessages($warnings);
             }
             if (!$saved) {
                 throw ValidationException::withMessages(['rows' => 'Choose at least one decision.']);
@@ -213,10 +232,14 @@ class WordPressRegistrationController extends Controller
         }
     }
 
-    private function recordDecision(WordPressRegistration $row, string $action, string $notes): void
-    {
+    private function recordDecision(
+        WordPressRegistration $row,
+        string $action,
+        ?string $notes,
+        ?string $warning = null,
+    ): void {
         $row->status = match ($action) {
-            'link' => 'resolved',
+            'link', 'same_person', 'paid_for_adult' => 'resolved',
             'recover' => 'confirmed',
             'reopen' => 'review',
             default => $action,
@@ -226,10 +249,11 @@ class WordPressRegistrationController extends Controller
         $row->resolved_at = $action === 'reopen' ? null : now();
         $row->notes = $notes;
         $row->save();
+        $auditNotes = $warning ? trim("{$notes}\nAcknowledged: {$warning} Kept the payer’s profile.") : ($notes ?? '');
         activity('wordpress-review')
             ->performedOn($row)
             ->causedBy(requiredAuthUser())
-            ->withProperties(['notes' => Crypt::encryptString($notes)])
+            ->withProperties(['notes' => Crypt::encryptString($auditNotes)])
             ->log($action);
     }
 }
