@@ -1,8 +1,18 @@
 import { createVuetify } from 'vuetify';
 
+import { ITEMS_PER_PAGE_OPTIONS } from '@/lib/tablePagination';
+
 export const vuetify = createVuetify({
   defaults: {
     global: { density: 'compact' },
+    VBtn: { density: 'default' },
+    VDataTable: {
+      itemsPerPage: ITEMS_PER_PAGE_OPTIONS[0],
+      itemsPerPageOptions: ITEMS_PER_PAGE_OPTIONS,
+    },
+    VDataTableServer: {
+      itemsPerPageOptions: ITEMS_PER_PAGE_OPTIONS,
+    },
   },
   display: {
     mobileBreakpoint: 'md',

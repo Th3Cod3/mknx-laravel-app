@@ -37,6 +37,13 @@
 
 /* Vuetify color props use bg-* classes; pair their backgrounds with theme-aware text colors. */
 @layer tailwind-utilities {
+  @media (any-pointer: coarse) {
+    .v-btn {
+      min-height: 44px;
+      min-width: 44px;
+    }
+  }
+
   .bg-primary {
     color: rgb(var(--v-theme-on-primary));
   }
