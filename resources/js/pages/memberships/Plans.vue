@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
+import { VBtn } from 'vuetify/components';
 
 import Heading from '@/components/general/Heading.vue';
 import PageContainer from '@/components/general/PageContainer.vue';
@@ -9,6 +10,7 @@ import PlanFormModal from '@/components/modals/memberships/PlanFormModal.vue';
 import PlanTable from '@/components/tables/memberships/PlanTable.vue';
 
 import type { Plan } from '@/types/memberships';
+import { membership } from '@/wayfinder/routes';
 import type { Inertia } from '@/wayfinder/types';
 
 type PlansPage = Inertia.Pages.Memberships.Plans;
@@ -31,11 +33,13 @@ function openPlanForm(plan: Plan | null = null) {
   <Head title="Manage plans & passes" />
 
   <PageContainer>
-    <Heading title="Manage plans & passes">
+    <Heading
+      title="Manage plans & passes"
+      description="Members can see published plans. Drafts are visible only to staff."
+    >
       <template #actions>
-        <VBtn variant="flat" color="secondary" prepend-icon="mdi-plus" @click="openPlanForm()">
-          Add membership or stamp card
-        </VBtn>
+        <Link :as="VBtn" :href="membership()" variant="text" prepend-icon="mdi-eye-outline">Member view</Link>
+        <VBtn variant="flat" color="secondary" prepend-icon="mdi-plus" @click="openPlanForm()"> Add plan or pass </VBtn>
       </template>
     </Heading>
 

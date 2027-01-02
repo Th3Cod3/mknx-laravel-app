@@ -15,25 +15,25 @@ defineOptions({
 
 const categories = [
   {
-    key: 'stamp_card',
-    title: 'Stamp cards',
-    action: 'View stamp cards',
-    icon: 'mdi-ticket-outline',
-    description: 'Choose a stamp card with one or more training visits.',
-  },
-  {
     key: 'subscription',
-    title: 'Memberships',
+    title: 'Adult memberships',
     action: 'View memberships',
     icon: 'mdi-calendar-refresh',
-    description: 'Explore ongoing and fixed-duration memberships for adults.',
+    description: 'Train regularly with a recurring or fixed-term membership.',
   },
   {
     key: 'kids',
     title: 'Kids memberships',
-    action: 'View Kids memberships',
+    action: 'View kids plans',
     icon: 'mdi-human-male-child',
-    description: 'Find access for children, purchased and managed by a guardian.',
+    description: 'Choose a plan for your child and manage it as their guardian.',
+  },
+  {
+    key: 'stamp_card',
+    title: 'Stamp cards',
+    action: 'View stamp cards',
+    icon: 'mdi-ticket-outline',
+    description: 'Pay for a set number of visits. Each training session uses one stamp.',
   },
 ] as const;
 </script>
@@ -42,19 +42,26 @@ const categories = [
   <Head title="Plans & passes" />
 
   <PageContainer>
-    <Heading title="Plans & passes" description="Choose a category to explore memberships and stamp cards." />
+    <Heading title="Plans & passes" description="Choose who’s training or browse passes by visit." />
 
-    <div class="grid gap-4 md:grid-cols-3">
-      <VCard v-for="category in categories" :key="category.key" variant="flat" class="flex flex-col">
-        <VCardItem :prepend-icon="category.icon" :title="category.title" />
-
-        <VCardText class="grow">{{ category.description }}</VCardText>
-
-        <VCardActions>
-          <Link :as="VBtn" :href="membership({ query: { category: category.key } })" color="primary" variant="flat">
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <VCard v-for="category in categories" :key="category.key" variant="flat">
+        <VCardText class="flex h-full flex-col items-start gap-4">
+          <VIcon :icon="category.icon" color="primary" size="32" />
+          <div class="grid grow content-start gap-2">
+            <h2 class="m-0 text-xl font-semibold">{{ category.title }}</h2>
+            <span class="text-muted-foreground">{{ category.description }}</span>
+          </div>
+          <Link
+            :as="VBtn"
+            :href="membership({ query: { category: category.key } })"
+            color="primary"
+            variant="tonal"
+            append-icon="mdi-arrow-right"
+          >
             {{ category.action }}
           </Link>
-        </VCardActions>
+        </VCardText>
       </VCard>
     </div>
   </PageContainer>

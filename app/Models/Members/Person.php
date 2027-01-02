@@ -17,6 +17,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
+/**
+ * @property-read string $name
+ */
 class Person extends Model
 {
     /** @use HasFactory<PersonFactory> */

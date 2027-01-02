@@ -11,11 +11,11 @@ defineProps<{
 }>();
 
 const headers = [
-  { title: 'Name', key: 'name', sortable: false },
-  { title: 'Kind', key: 'kind.name', sortable: false },
+  { title: 'Plan or pass', key: 'name', sortable: false },
+  { title: 'Type', key: 'kind.name', sortable: false },
   { title: 'Audience', key: 'audience.name', sortable: false },
-  { title: 'Price', key: 'price', sortable: false },
-  { title: 'Bill every', key: 'billing_interval', sortable: false },
+  { title: 'Price', key: 'price', align: 'end' as const, sortable: false },
+  { title: 'Billing', key: 'billing_interval', sortable: false },
   { title: 'Status', key: 'active', sortable: false },
   { title: 'Actions', key: 'actions', align: 'end' as const, sortable: false },
 ];
@@ -23,8 +23,15 @@ const headers = [
 
 <template>
   <VDataTable :headers="headers" :items="plans" item-value="id" no-data-text="No memberships or stamp cards yet.">
-    <template #item.price="{ item }">{{ formatCurrency(item.price, item.currency.value) }}</template>
-    <template #item.billing_interval="{ item }">{{ item.billing_interval ?? 'One-time' }}</template>
+    <template #item.name="{ item }">
+      <strong class="wrap-anywhere">{{ item.name }}</strong>
+    </template>
+    <template #item.price="{ item }">
+      <span class="whitespace-nowrap tabular-nums">{{ formatCurrency(item.price, item.currency.value) }}</span>
+    </template>
+    <template #item.billing_interval="{ item }">{{
+      item.billing_interval ? `Every ${item.billing_interval}` : 'One-time'
+    }}</template>
 
     <template #item.active="{ item }">
       <VChip :color="item.active ? 'success' : undefined" size="small" variant="tonal">

@@ -19,7 +19,7 @@ class AccessGrantResource extends JsonResource
         $person = $this->person ?? throw new LogicException('An access grant must reference an existing person.');
 
         return [
-            'id' => $this->id,
+            'id' => (string) $this->id,
             'kind' => $this->kind->toArray(),
             'plan_name' => $this->purchase->plan_name ?? $this->kind->label(),
             'held' => $this->access_hold !== null,
@@ -32,9 +32,9 @@ class AccessGrantResource extends JsonResource
                 default => 'active',
             },
             'starts_at' => $this->starts_at->toIso8601String(),
-            'remaining_visits' => $this->remaining_visits,
-            'total_visits' => $this->when(isset($this->purchase->visits), fn () => $this->purchase?->visits),
-            'ends_at' => $this->ends_at?->toIso8601String(),
+            'remaining_visits' => $this->remaining_visits === null ? null : (int) $this->remaining_visits,
+            'total_visits' => $this->when(isset($this->purchase->visits), fn () => (int) $this->purchase?->visits),
+            'ends_at' => $this->ends_at === null ? null : (string) $this->ends_at->toIso8601String(),
             'auto_renews_on' => $this->when(
                 $this->purchase?->relationLoaded('subscription') === true,
                 fn () => $this->kind === PlanKind::Recurring
