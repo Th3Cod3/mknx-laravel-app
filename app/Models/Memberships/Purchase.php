@@ -37,11 +37,19 @@ class Purchase extends Model
         'price',
         'currency',
         'billing_interval',
+        'billing_origin',
         'duration_days',
         'visits',
         'weekly_limit',
         'status',
     ];
+
+    protected $attributes = ['billing_origin' => 'laravel'];
+
+    public function isLaravelCheckout(): bool
+    {
+        return $this->billing_origin === 'laravel';
+    }
 
     public function getActivitylogOptions(): LogOptions
     {

@@ -1,0 +1,188 @@
+<?php
+
+namespace App\Services\Members;
+
+use App\Enums\Memberships\Audience;
+use App\Enums\Memberships\PlanKind;
+use App\Models\Billing\BillingCustomer;
+use App\Models\Billing\BillingSubscription;
+use App\Models\Billing\PaymentReference;
+use App\Models\Members\Person;
+use App\Models\Members\WordPressRegistration;
+use App\Models\Memberships\Plan;
+use App\Models\Memberships\Purchase;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use stdClass;
+
+class WordPressMembershipLinker
+{
+    /** Called under the import lock, with the freshly recomputed assessment. */
+    public function automatic(WordPressRegistration $registration, string $status): bool
+    {
+        $row = $registration->source_data;
+        if ($status === 'unchanged') {
+            $purchase = Purchase::query()
+                ->where('checkout_token', 'wordpress-registration-' . $row->id)
+                ->where('billing_origin', 'wordpress')
+                ->lockForUpdate()
+                ->first();
+            if ($purchase) {
+                $this->associate($registration, $purchase, 'confirmed');
+
+                return true;
+            }
+        }
+        if (!in_array($status, ['matched', 'new'], true)) {
+            return false;
+        }
+        if (!$row->subscription) {
+            $registration->update(['reason' => 'A paid registration has no subscription. Verify billing history.']);
+
+            return false;
+        }
+        $payer = $this->payer($row);
+        if (($status === 'matched') !== (bool) $payer) {
+            throw ValidationException::withMessages(['file' => 'The payer changed. Preview the export again.']);
+        }
+        if ($payer && (!$payer->person || $this->hasMembership($payer->person->id)
+            || !$this->matches($payer->person, $row))) {
+            $registration->update(['reason' => 'Check the existing profile and memberships before linking.']);
+
+            return false;
+        }
+        $payer ??= $this->createPayer($row);
+        $this->link($registration, $payer, $payer->person()->firstOrFail(), 'confirmed');
+
+        return true;
+    }
+
+    private function hasMembership(string $personId): bool
+    {
+        return Purchase::query()->where('person_id', $personId)->where('kind', PlanKind::Recurring)->exists();
+    }
+
+    private function payer(stdClass $row): ?User
+    {
+        $email = Str::lower($row->email);
+        $users = User::query()->where(DB::raw('LOWER(email)'), $email)->lockForUpdate()->get();
+        $people = Person::query()
+            ->where(DB::raw('LOWER(email)'), $email)
+            ->orWhere(DB::raw('LOWER(provisional_email)'), $email)
+            ->lockForUpdate()
+            ->get();
+        $user = $users->first();
+        $person = $people->first();
+        if ($users->count() !== $people->count() || $users->count() > 1 || ($user && (!$person
+            || $person->id !== $user->person_id || $person->type === 'child' || $person->identity_review_status !== 'clear'
+            || Str::lower((string) $person->email) !== $email))) {
+            throw ValidationException::withMessages(['file' => 'Resolve the conflicting payer profiles before linking.']);
+        }
+
+        return $user?->setRelation('person', $person);
+    }
+
+    private function matches(Person $person, stdClass $row): bool
+    {
+        return Str::lower($person->first_name) === Str::lower($row->first_name)
+            && Str::lower($person->last_name) === Str::lower($row->last_name)
+            && (!$person->birthdate || !isset($row->birthdate) || $person->birthdate->toDateString() === $row->birthdate);
+    }
+
+    private function createPayer(stdClass $row): User
+    {
+        $person = new Person([
+            'first_name' => $row->first_name,
+            'last_name' => $row->last_name,
+            'email' => Str::lower($row->email),
+            'type' => 'member',
+        ]);
+        $person->birthdate = $row->birthdate ?? null;
+        $person->phone_number = $row->phone ?? null;
+        $person->saveQuietly();
+        $user = new User(['email' => $person->email, 'password' => Str::random(48)]);
+        $user->person()->associate($person);
+        $user->saveQuietly();
+
+        return $user;
+    }
+
+    private function link(WordPressRegistration $registration, User $payer, Person $member, string $status): void
+    {
+        $row = $registration->source_data;
+        $token = 'wordpress-registration-' . $row->id;
+        $customer = BillingCustomer::query()->where('provider_customer_id', $row->customer_id)->lockForUpdate()->first();
+        if (($customer && ($customer->payer_user_id !== $payer->id || $customer->billing_origin !== 'wordpress'))
+            || Purchase::query()->where('checkout_token', $token)->exists()
+            || BillingSubscription::query()->where('provider_subscription_id', $row->subscription->id)->exists()
+            || PaymentReference::query()
+                ->where('provider', 'mollie')
+                ->whereIn('provider_resource_id', array_column($row->payments, 'id'))
+                ->exists()) {
+            throw ValidationException::withMessages(['file' => 'A billing reference is already linked. Check ownership.']);
+        }
+        $customer ??= BillingCustomer::query()->create([
+            'payer_user_id' => $payer->id,
+            'provider_customer_id' => $row->customer_id,
+            'billing_origin' => 'wordpress',
+        ]);
+        $plan = Plan::query()->firstOrCreate([
+            'name' => $row->plan,
+            'audience' => $row->option_id === 5 ? Audience::Child : Audience::Adult,
+            'kind' => PlanKind::Recurring,
+            'price' => $row->price,
+            'currency' => $row->currency,
+            'billing_interval' => $row->interval,
+            'active' => false,
+        ]);
+        $purchase = new Purchase([
+            'buyer_user_id' => $payer->id,
+            'person_id' => $member->id,
+            'plan_id' => $plan->id,
+            'checkout_token' => $token,
+            'plan_name' => $row->plan,
+            'kind' => PlanKind::Recurring,
+            'price' => $row->price,
+            'currency' => $row->currency,
+            'billing_interval' => $row->interval,
+            'billing_origin' => 'wordpress',
+            'status' => 'paid',
+        ]);
+        $purchase->setCreatedAt($row->created_at)->saveQuietly();
+        $subscription = new BillingSubscription([
+            'purchase_id' => $purchase->id,
+            'billing_customer_id' => $customer->id,
+            'provider_subscription_id' => $row->subscription->id,
+            'status' => $row->subscription->status,
+            'billing_owner' => 'wordpress',
+            'billing_origin' => 'wordpress',
+            'provider_amount' => $row->subscription->amount,
+            'provider_currency' => $row->currency,
+            'provider_interval' => $row->interval,
+        ]);
+        $subscription->setCreatedAt($row->subscription->created_at)->saveQuietly();
+        foreach ($row->payments as $payment) {
+            $reference = new PaymentReference([
+                'purchase_id' => $purchase->id,
+                'billing_subscription_id' => $subscription->id,
+                'provider' => 'mollie',
+                'resource_type' => str_starts_with($payment->id, 'ord_') ? 'order' : 'payment',
+                'provider_resource_id' => $payment->id,
+                'status' => $payment->status,
+            ]);
+            $reference->setCreatedAt($payment->created_at)->saveQuietly();
+        }
+        $this->associate($registration, $purchase, $status);
+    }
+
+    private function associate(WordPressRegistration $registration, Purchase $purchase, string $status): void
+    {
+        $registration->payer_user_id = $purchase->buyer_user_id;
+        $registration->person_id = $purchase->person_id;
+        $registration->purchase_id = $purchase->id;
+        $registration->status = $status;
+        $registration->save();
+    }
+}

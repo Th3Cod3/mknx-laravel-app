@@ -117,5 +117,6 @@ class PaymentController extends Controller
     {
         $buyerId = requiredAuthUser()->id;
         abort_unless($checkout->buyer_user_id === $buyerId && $purchase->buyer_user_id === $buyerId, Response::HTTP_FORBIDDEN);
+        abort_unless($purchase->isLaravelCheckout(), Response::HTTP_CONFLICT);
     }
 }

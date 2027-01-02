@@ -19,7 +19,7 @@ defineOptions({
 const http = useHttp<{ file: File | null }, Preview>({ file: null });
 const save = useHttp<
   { file: File | null; confirmation: string; confirmed: boolean },
-  { inserted: number; skipped: number }
+  { inserted: number; skipped: number; linked: number }
 >({
   file: null,
   confirmation: '',
@@ -51,7 +51,7 @@ async function confirmImport() {
   saveError.value = '';
   try {
     const response = await save.submit(store());
-    receipt.value = `${response.inserted} registrations saved · ${response.skipped} already saved.`;
+    receipt.value = `${response.inserted} registrations saved · ${response.linked} linked · ${response.skipped} already saved.`;
     result.value = null;
     confirming.value = false;
   } catch {
@@ -148,10 +148,10 @@ async function checkFile() {
             <VCard title="Confirm import">
               <VCardText class="grid gap-3">
                 <p>
-                  Save {{ result.rows.length }} registrations from {{ http.file?.name }} for review? Existing records
-                  will stay unchanged.
+                  Save {{ result.rows.length }} registrations from {{ http.file?.name }}? Eligible adult registrations
+                  will create or link accounts and memberships. Children and uncertain matches stay in review.
                 </p>
-                <p>This step creates no memberships, sends no emails and makes no changes in Mollie.</p>
+                <p>Training access stays unchanged. No emails will be sent and billing stays with WordPress.</p>
                 <VAlert v-if="saveError" type="error" variant="tonal">{{ saveError }}</VAlert>
               </VCardText>
               <VCardActions>

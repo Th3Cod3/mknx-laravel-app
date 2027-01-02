@@ -134,7 +134,7 @@ class MollieCheckoutService
             }
 
             $purchase = $payment->purchase;
-            if (!$purchase || !$this->matchesPurchase($remote, $purchase)) {
+            if (!$purchase || !$purchase->isLaravelCheckout() || !$this->matchesPurchase($remote, $purchase)) {
                 return new PaymentSyncResult(WebhookStatus::Unmatched, $payment->id, 'purchase_mismatch');
             }
 
@@ -145,6 +145,7 @@ class MollieCheckoutService
             $paid = $remote->status === 'paid' && $remote->isPaid();
             if ($purchase->kind === PlanKind::Recurring) {
                 $customer = BillingCustomer::query()
+                    ->where('billing_origin', 'laravel')
                     ->firstWhere('payer_user_id', $purchase->buyer_user_id);
                 if (!$customer || $remote->customerId !== $customer->provider_customer_id) {
                     return new PaymentSyncResult(WebhookStatus::Unmatched, $payment->id, 'customer_mismatch');
@@ -234,7 +235,7 @@ class MollieCheckoutService
      */
     private function verifyOneTimeAttempt(Purchase $purchase): ?string
     {
-        if ($purchase->status !== 'pending' || $purchase->kind === PlanKind::Recurring) {
+        if (!$purchase->isLaravelCheckout() || $purchase->status !== 'pending' || $purchase->kind === PlanKind::Recurring) {
             return null;
         }
 
@@ -304,7 +305,7 @@ class MollieCheckoutService
                 throw ValidationException::withMessages(['payment' => 'This checkout is no longer available. Contact staff for help.']);
             }
 
-            if ($this->checkoutLifecycle->closeUnpaid($purchase, false)) {
+            if ($purchase->isLaravelCheckout() && $this->checkoutLifecycle->closeUnpaid($purchase, false)) {
                 return null;
             }
 
@@ -336,6 +337,10 @@ class MollieCheckoutService
      */
     private function startPayment(Purchase $purchase, string $returnUrl, ?string $verifiedId = null): string
     {
+        if (!$purchase->isLaravelCheckout()) {
+            throw ValidationException::withMessages(['payment' => 'This purchase was imported from WordPress and cannot be paid again here.']);
+        }
+
         $this->assertConfigured();
         $existing = $this->unresolvedAttempt($purchase);
         if ($existing) {
@@ -353,7 +358,9 @@ class MollieCheckoutService
         $person = $purchase->person ?? throw new LogicException('Purchase is missing its recipient.');
         $customer = null;
         if ($purchase->kind === PlanKind::Recurring) {
-            $customer = BillingCustomer::query()->firstWhere('payer_user_id', $purchase->buyer_user_id);
+            $customer = BillingCustomer::query()
+                ->where('billing_origin', 'laravel')
+                ->firstWhere('payer_user_id', $purchase->buyer_user_id);
             if (!$customer) {
                 $buyer = $purchase->buyer ?? throw new LogicException('Purchase is missing its payer.');
                 $remote = $this->mollie->setIdempotencyKey('gym-customer-' . $buyer->id)
@@ -361,6 +368,7 @@ class MollieCheckoutService
                 $customer = BillingCustomer::query()->firstOrCreate([
                     'payer_user_id' => $buyer->id,
                     'provider_customer_id' => $remote->id,
+                    'billing_origin' => 'laravel',
                 ]);
             }
         }

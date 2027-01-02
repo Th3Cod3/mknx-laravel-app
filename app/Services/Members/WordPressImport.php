@@ -11,7 +11,7 @@ use stdClass;
 
 class WordPressImport
 {
-    public function __construct(private WordPressImportPreview $preview) {}
+    public function __construct(private WordPressImportPreview $preview, private WordPressMembershipLinker $linker) {}
 
     /**
      * @param list<array{record: ?stdClass, references: list<string>}> $rows
@@ -34,7 +34,7 @@ class WordPressImport
     /**
      * @param list<array{record: ?stdClass, references: list<string>}> $rows
      *
-     * @return array{inserted: int, skipped: int}
+     * @return array{inserted: int, skipped: int, linked: int}
      */
     public function store(array $rows, string $hash, string $token): array
     {
@@ -76,25 +76,29 @@ class WordPressImport
                 }
             }
             if (!$pending) {
-                return ['inserted' => 0, 'skipped' => count($rows)];
+                return ['inserted' => 0, 'skipped' => count($rows), 'linked' => 0];
             }
             $result = $this->preview->compare($rows);
             if (hash('sha256', serialize($result)) !== $preview['assessment']) {
                 throw ValidationException::withMessages(['file' => 'The results changed. Preview the file again.']);
             }
 
+            $linked = 0;
             foreach ($pending as $index => $row) {
                 $assessment = $result['rows'][$index];
-                WordPressRegistration::query()->create([
+                $registration = WordPressRegistration::query()->create([
                     'imported_by' => requiredAuthUser()->id,
                     'registration_id' => $row->id,
                     'source_data' => $row,
                     'status' => $assessment['status'] === 'incomplete' ? 'incomplete' : 'review',
                     'reason' => $assessment['reason'],
                 ]);
+                if ($this->linker->automatic($registration, $assessment['status'])) {
+                    $linked++;
+                }
             }
 
-            $summary = ['inserted' => count($pending), 'skipped' => $existing->count()];
+            $summary = ['inserted' => count($pending), 'skipped' => $existing->count(), 'linked' => $linked];
             activity('wordpress-import')->causedBy(requiredAuthUser())->withProperties($summary)->log('imported');
 
             return $summary;

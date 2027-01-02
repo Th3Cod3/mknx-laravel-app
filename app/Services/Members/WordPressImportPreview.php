@@ -6,6 +6,7 @@ use App\Models\Billing\BillingCustomer;
 use App\Models\Billing\BillingSubscription;
 use App\Models\Billing\PaymentReference;
 use App\Models\Members\Person;
+use App\Models\Members\WordPressRegistration;
 use App\Models\Memberships\Purchase;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -28,9 +29,13 @@ class WordPressImportPreview
         $emails = $valid->map(fn (stdClass $row) => Str::lower($row->email))->unique()->values();
         $users = User::query()->whereIn(DB::raw('LOWER(email)'), $emails)->get(['id', 'email', 'person_id']);
         $usersByEmail = $users->groupBy(fn (User $user) => Str::lower($user->email));
+        $provisional = Person::query()
+            ->whereIn(DB::raw('LOWER(provisional_email)'), $emails)
+            ->pluck('provisional_email')
+            ->map(fn ($email) => Str::lower($email));
         $people = Person::query()
             ->whereIn(DB::raw('LOWER(email)'), $emails)
-            ->get(['id', 'email', 'first_name', 'last_name', 'identity_review_status'])
+            ->get(['id', 'email', 'first_name', 'last_name', 'identity_review_status', 'type', 'birthdate'])
             ->groupBy(fn (Person $person) => Str::lower((string) $person->email));
 
         $tokens = $valid->map(fn (stdClass $row) => 'wordpress-registration-' . $row->id);
@@ -42,7 +47,7 @@ class WordPressImportPreview
         $customers = BillingCustomer::query()
             ->whereIn('provider_customer_id', $valid->pluck('customer_id'))
             ->orWhereIn('payer_user_id', $users->pluck('id'))
-            ->get(['id', 'payer_user_id', 'provider_customer_id']);
+            ->get(['id', 'payer_user_id', 'provider_customer_id', 'billing_origin']);
         $customersById = $customers->keyBy('provider_customer_id');
         $customersByPayer = $customers->keyBy('payer_user_id');
         $subscriptions = BillingSubscription::query()
@@ -95,22 +100,39 @@ class WordPressImportPreview
                     $reason = 'There are no payment records for this registration.';
                 } elseif ($row->subscription?->status === 'pending') {
                     $reason = 'The WordPress subscription is pending. Verify its current status with Mollie.';
+                } elseif ($row->subscription && $row->subscription->status !== 'active') {
+                    $reason = 'Verify this inactive WordPress subscription before linking a membership.';
+                } elseif (array_any($row->payments, fn ($payment) => in_array($payment->status, [
+                    'charged_back',
+                    'refunded',
+                    'pending',
+                    'authorized',
+                    'open',
+                ], true))) {
+                    $reason = 'Check reversed or unresolved payments with Mollie before linking.';
                 } elseif (!array_any($row->payments, fn ($payment) => $payment->status === 'paid')) {
                     $reason = 'No confirmed payment. Check the subscription and payment history with Mollie.';
+                } elseif ($this->latestPaymentFailed($row)) {
+                    $reason = 'The most recent payment was unsuccessful.';
                 } elseif ($row->price === '0.00') {
                     $reason = 'This registration has a zero price.';
                 } elseif ($row->subscription && $row->subscription->amount !== $row->price) {
                     $reason = 'The exported subscription amount differs from the registration price.';
                 } elseif (array_any($row->payments, fn ($payment) => $payment->amount !== $row->price)) {
                     $reason = 'A payment amount differs from the registration price.';
-                } elseif ($accounts->count() !== $profiles->count() || $accounts->count() > 1
+                } elseif ($provisional->contains($email) || $accounts->count() !== $profiles->count()
+                    || $accounts->count() > 1
                     || ($user && (!$person || $user->person_id !== $person->id || $person->identity_review_status !== 'clear'
                         || Str::lower($person->first_name) !== Str::lower($row->first_name)
                         || Str::lower($person->last_name) !== Str::lower($row->last_name)))) {
                     $reason = 'The email and name do not identify a single verified payer profile.';
+                } elseif ($person && ($person->type === 'child' || ($person->birthdate && isset($row->birthdate)
+                    && $person->birthdate->toDateString() !== $row->birthdate))) {
+                    $reason = 'The profile type or birthdate conflicts with the registration.';
                 } elseif ($row->option_id === 5) {
                     $reason = 'Verify the child and guardian before linking access.';
-                } elseif (($customer && $customer->payer_user_id !== $user?->id)
+                } elseif (($customer && ($customer->payer_user_id !== $user?->id
+                    || (!$purchase && $customer->billing_origin !== 'wordpress')))
                     || ($user && !$customer && $customersByPayer->has($user->id))) {
                     $reason = 'The Mollie customer and payer do not match.';
                 } elseif ($row->subscription && $subscriptions->has($row->subscription->id)
@@ -142,6 +164,14 @@ class WordPressImportPreview
         }
 
         return ['counts' => $counts, 'rows' => $rows];
+    }
+
+    private function latestPaymentFailed(stdClass $row): bool
+    {
+        $dates = array_column($row->payments, 'created_at');
+        $latest = $dates ? max($dates) : null;
+
+        return !array_any($row->payments, fn ($payment) => $payment->created_at === $latest && $payment->status === 'paid');
     }
 
     private function isIncomplete(stdClass $row): bool
@@ -200,8 +230,26 @@ class WordPressImportPreview
         $seen = [];
         $identities = [];
         $conflicts = [];
+        $payers = [];
+        $prior = [];
+        foreach (WordPressRegistration::query()->select(['registration_id', 'source_data', 'status'])->cursor() as $saved) {
+            $source = $saved->source_data;
+            if ($saved->status !== 'incomplete') {
+                $payers[Str::lower($source->email)][$source->id] = true;
+            }
+            foreach ($source->payments as $payment) {
+                $prior['payment:' . strtolower($payment->id)][] = $source->id;
+            }
+            if ($source->subscription) {
+                $prior['subscription:' . strtolower($source->subscription->id)][] = $source->id;
+            }
+        }
         foreach ($registrations as $index => ['record' => $row, 'references' => $references]) {
             foreach ($references as $reference) {
+                $reference = strtolower($reference);
+                if ($row && array_diff($prior[$reference] ?? [], [$row->id])) {
+                    $conflicts[$index] = 'A billing reference also appears on a different saved registration.';
+                }
                 if (isset($seen[$reference])) {
                     $type = explode(':', $reference, 2)[0];
                     $conflicts[$seen[$reference]] = $conflicts[$index] = "Duplicate {$type} ID in this file.";
@@ -214,6 +262,7 @@ class WordPressImportPreview
             }
 
             $email = Str::lower($row->email);
+            $payers[$email][$row->id] = true;
             $identities[$row->customer_id][$email][] = $index;
             $identities['email:' . $email][Str::lower($row->first_name . ' ' . $row->last_name)][] = $index;
             if (isset($row->birthdate)) {
@@ -231,6 +280,12 @@ class WordPressImportPreview
                 foreach (array_merge(...array_values($groups)) as $index) {
                     $conflicts[$index] ??= $reason;
                 }
+            }
+        }
+
+        foreach ($registrations as $index => ['record' => $row]) {
+            if ($row && !$this->isIncomplete($row) && count($payers[Str::lower($row->email)]) > 1) {
+                $conflicts[$index] ??= 'Multiple registrations share this payer. Check identities and payment periods.';
             }
         }
 

@@ -65,7 +65,8 @@ class MollieSubscriptionService
             $subscription = BillingSubscription::query()
                 ->lockForUpdate()
                 ->findOrFail($id);
-            if ($subscription->billing_owner !== 'laravel' || $subscription->provider_subscription_id !== null
+            if ($subscription->billing_origin !== 'laravel' || $subscription->billing_owner !== 'laravel'
+                || $subscription->provider_subscription_id !== null
                 || $subscription->status !== 'pending'
                 || !in_array($subscription->creation_status, [CreationStatus::Pending, CreationStatus::Creating, CreationStatus::Reconciling], true)) {
                 return true;
@@ -359,6 +360,7 @@ class MollieSubscriptionService
     {
         return BillingSubscription::query()
             ->where('id', $attempt->id)
+            ->where('billing_origin', 'laravel')
             ->where('billing_owner', 'laravel')
             ->where('status', 'pending')
             ->whereIn('creation_status', [CreationStatus::Creating, CreationStatus::Reconciling])

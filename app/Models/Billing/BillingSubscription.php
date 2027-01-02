@@ -20,6 +20,7 @@ class BillingSubscription extends Model
         'billing_customer_id',
         'provider_subscription_id',
         'status',
+        'billing_origin',
         'billing_owner',
         'provider_amount',
         'provider_currency',

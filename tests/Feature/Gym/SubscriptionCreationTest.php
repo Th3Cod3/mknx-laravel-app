@@ -453,12 +453,13 @@ it('keeps the first period when Mollie rejects creation and suppresses further p
     $client->assertSentCount(3);
 });
 
-it('leaves externally managed subscriptions untouched', function () {
+it('never creates a new schedule for imported or externally managed subscriptions', function (string $origin, string $owner) {
     $remote = recurringPurchaseDetails();
     $subscription = BillingSubscription::create([
         'purchase_id' => $remote['metadata']['purchase_id'],
         'billing_customer_id' => BillingCustomer::query()->sole()->id,
-        'billing_owner' => 'wordpress',
+        'billing_origin' => $origin,
+        'billing_owner' => $owner,
         'creation_status' => 'pending',
     ]);
     app()->instance(MollieApiClient::class, MollieApiClient::fake([]));
@@ -466,7 +467,11 @@ it('leaves externally managed subscriptions untouched', function () {
     $subscription->refresh();
     expect($subscription->creation_status?->value)->toBe('pending');
     expect($subscription->creation_attempts)->toBe(0);
-});
+})->with([
+    'before transfer' => ['wordpress', 'wordpress'],
+    'after transfer' => ['wordpress', 'laravel'],
+    'externally managed' => ['laravel', 'wordpress'],
+]);
 
 it('ignores a payment without a purchase', function () {
     PaymentReference::create(['provider_resource_id' => 'tr_setup', 'status' => 'open']);

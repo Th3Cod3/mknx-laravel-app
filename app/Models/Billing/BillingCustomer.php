@@ -12,5 +12,6 @@ class BillingCustomer extends Model
     protected $fillable = [
         'payer_user_id',
         'provider_customer_id',
+        'billing_origin',
     ];
 }

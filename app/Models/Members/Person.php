@@ -36,6 +36,8 @@ class Person extends Model
 
     protected $appends = ['name'];
 
+    protected $hidden = ['birthdate', 'phone_number'];
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->logOnly(['first_name', 'last_name', 'type', 'identity_review_status'])->logOnlyDirty();
@@ -73,6 +75,12 @@ class Person extends Model
     public function billingSubscriptions(): HasManyThrough
     {
         return $this->hasManyThrough(BillingSubscription::class, Purchase::class);
+    }
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['birthdate' => 'immutable_date'];
     }
 
     /** @return Attribute<string, never> */

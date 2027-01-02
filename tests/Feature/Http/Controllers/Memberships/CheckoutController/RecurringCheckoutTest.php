@@ -324,6 +324,24 @@ it('protects a child across payers and still lets the owner cancel before starti
     expect($purchase->refresh()->status)->toBe('canceled');
 });
 
+it('blocks an imported subscription even without a linked payment', function (string $status) {
+    $buyer = User::factory()->create();
+    $plan = recurringCheckoutPlan();
+    $purchase = pendingRecurringPurchase($buyer, $plan);
+    $purchase->update(['billing_origin' => 'wordpress', 'status' => 'paid']);
+    $customer = BillingCustomer::create(['payer_user_id' => $buyer->id, 'provider_customer_id' => 'cst_wp', 'billing_origin' => 'wordpress']);
+    $purchase->subscription()->create([
+        'billing_customer_id' => $customer->id,
+        'status' => $status,
+        'billing_origin' => 'wordpress',
+        'billing_owner' => 'wordpress',
+    ]);
+
+    $this->actingAs($buyer)->post(route('checkout.store'), recurringCheckoutInput($plan))->assertSessionHasErrors('plan_id');
+
+    $this->assertDatabaseCount('purchases', 1);
+})->with(['active', 'pending']);
+
 function pendingFixedPurchase(User $buyer, ?Person $child = null): Purchase
 {
     $fixed = Plan::create([

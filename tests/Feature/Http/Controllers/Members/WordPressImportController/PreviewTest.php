@@ -60,6 +60,79 @@ function wordpressConfirmation(array $rows): array
     return [...wordpressPreviewUpload($rows), 'confirmation' => $preview->json('confirmation'), 'confirmed' => true];
 }
 
+function wordpressActiveRow(int $id): array
+{
+    $row = wordpressPreviewRow($id);
+    $row['subscription'] = [
+        'id' => "sub_{$id}",
+        'amount' => $row['price'],
+        'status' => 'active',
+        'created_at' => $row['created_at'],
+    ];
+
+    return $row;
+}
+
+it('links clear adult memberships once without changing credentials or starting billing', function () {
+    Mail::fake();
+    Queue::fake();
+    Illuminate\Support\Facades\Http::preventStrayRequests();
+    $person = Person::factory()->create([
+        'first_name' => 'Robin',
+        'last_name' => 'Example',
+        'email' => 'payer1@example.test',
+    ]);
+    $user = User::factory()->create(['email' => $person->email, 'person_id' => $person->id]);
+    $existing = [...wordpressActiveRow(1), 'phone' => '123456'];
+    $new = [...wordpressActiveRow(2), 'birthdate' => '1990-01-02'];
+    $payload = wordpressConfirmation([$existing, $new]);
+    $store = route('wordpress-import.store');
+    $this->postJson($store, $payload)->assertOk()->assertJsonPath('linked', 2);
+    $this->postJson($store, $payload)->assertOk()->assertJsonPath('linked', 0);
+    $this->postJson($store, wordpressConfirmation([$new]))->assertOk()->assertJsonPath('skipped', 1);
+    $this->assertDatabaseCount('users', 3);
+    $this->assertDatabaseCount('purchases', 2);
+    $this->assertDatabaseCount('payment_references', 2);
+    $this->assertDatabaseHas('billing_subscriptions', [
+        'provider_subscription_id' => 'sub_1',
+        'billing_owner' => 'wordpress',
+        'provider_amount' => '40.00',
+    ]);
+    $this->assertDatabaseHas('purchases', [
+        'buyer_user_id' => $user->id,
+        'person_id' => $person->id,
+        'checkout_id' => null,
+        'billing_origin' => 'wordpress',
+    ]);
+    expect($user->fresh()->password)->toBe($user->password)->and($person->fresh()->phone_number)->toBeNull();
+    $this->assertDatabaseEmpty('access_grants');
+    Mail::assertNothingSent();
+    Queue::assertNothingPushed();
+});
+
+it('holds shared payers, children, reversals and conflicting birthdates for review', function () {
+    $person = Person::factory()->create([
+        'first_name' => 'Robin',
+        'last_name' => 'Example',
+        'email' => 'payer5@example.test',
+        'birthdate' => '1990-01-02',
+    ]);
+    User::factory()->create(['email' => $person->email, 'person_id' => $person->id]);
+    $reversed = wordpressActiveRow(4);
+    $reversed['payments'][] = [...$reversed['payments'][0], 'id' => 'tr_8', 'status' => 'charged_back'];
+    $payload = wordpressConfirmation([
+        wordpressActiveRow(1),
+        [...wordpressActiveRow(2), 'email' => 'payer1@example.test'],
+        [...wordpressActiveRow(3), 'option_id' => 5],
+        $reversed,
+        [...wordpressActiveRow(5), 'birthdate' => '1991-01-02'],
+    ]);
+    $this->postJson(route('wordpress-import.store'), $payload)->assertOk()->assertJsonPath('linked', 0);
+    expect(WordPressRegistration::query()->where('status', 'review')->count())->toBe(5);
+    $this->assertDatabaseEmpty('purchases');
+    $this->assertDatabaseCount('users', 2);
+});
+
 it('archives validated registrations privately once across retries and overlapping exports', function () {
     $child = [...wordpressPreviewRow(1), 'option_id' => 5];
     $failed = wordpressPreviewRow(2);

@@ -82,7 +82,7 @@ class CheckoutLifecycle
             ->get();
         $resume = null;
         foreach ($pending as $purchase) {
-            if ($purchase->status === 'requires_review') {
+            if (!$purchase->isLaravelCheckout() || $purchase->status === 'requires_review') {
                 throw ValidationException::withMessages(['plan_id' => 'Please contact staff about this member’s existing checkout.']);
             }
 
@@ -117,7 +117,7 @@ class CheckoutLifecycle
         DB::transaction(function () use ($purchase): void {
             $this->lockMember($purchase->person_id);
             $purchase->refresh();
-            if ($purchase->kind !== PlanKind::Recurring
+            if (!$purchase->isLaravelCheckout() || $purchase->kind !== PlanKind::Recurring
                 || $purchase->status !== 'pending' || $purchase->subscription()->exists()
                 || !$this->closeUnpaid($purchase, true)) {
                 throw ValidationException::withMessages(['payment' => 'This checkout cannot be canceled. Check the payment status or contact staff.']);
@@ -205,7 +205,10 @@ class CheckoutLifecycle
         if ($remote->id !== $attempt->provider_resource_id || $remote->subscriptionId || $remote->isPaid()
             || ($remote->amount->value ?? null) !== $purchase->price || ($remote->amount->currency ?? null) !== $purchase->currency->value
             || !$remote->customerId || !BillingCustomer::query()
-                ->where('payer_user_id', $purchase->buyer_user_id)->where('provider_customer_id', $remote->customerId)->exists()) {
+                ->where('billing_origin', 'laravel')
+                ->where('payer_user_id', $purchase->buyer_user_id)
+                ->where('provider_customer_id', $remote->customerId)
+                ->exists()) {
             throw ValidationException::withMessages(['payment' => 'The previous payment could not be released. Contact staff for help.']);
         }
     }
