@@ -96,6 +96,40 @@ Follow the [recovery checks][recovery] before retrying. Keep the paid period and
 | When can the member train? | Check the linked grant’s start and end dates under the recipient’s name. |
 | Did Mollie create the schedule? | Check `provider_subscription_id`, `creation_status`, `errors` and `next_retry_at` on the subscription. Follow the [recovery checks][recovery] before retrying. |
 
+## Check subscription details in Mollie
+
+[SyncSubscriptions.php][sync] uses [Get subscription][1] to preview the current status, amount, currency,
+interval and next payment date. Outside migration mode, with a live API key, `php artisan billing:sync-subscriptions` checks both
+origins without prompting. A test key checks Laravel subscriptions only. WordPress imports require a live key.
+
+```bash
+php artisan billing:sync-subscriptions --origin
+php artisan billing:sync-subscriptions --user
+php artisan billing:sync-subscriptions --origin=laravel --user="Alex Smith"
+php artisan billing:sync-subscriptions --origin=wordpress --user=buyer@example.test
+php artisan billing:sync-subscriptions --subscription=sub_example --apply
+```
+
+Use `--origin` without a value to choose WordPress or Laravel. Origin refers to where the purchase began,
+even after a transfer. Use `--user` without a value to search by name or email and select the buyer,
+including a parent who paid for a child. Filters combine. For scripts, supply explicit values and
+`--no-interaction`. An ambiguous buyer search then fails instead of selecting an account.
+
+With `APP_MIGRATION_MODE=true`, use `--origin=wordpress` and a live key. Only subscriptions still managed
+by WordPress are checked. Preview before using `--apply`:
+
+```bash
+php artisan billing:sync-subscriptions --origin=wordpress --no-interaction
+php artisan billing:sync-subscriptions --origin=wordpress --apply --no-interaction
+```
+
+In migration mode, `--apply` also saves verified payments and updates held training periods. It does not
+activate access, change purchase terms or write to Mollie. Outside migration mode only subscription details
+and the verification timestamp are refreshed. A failed check or multiple active subscriptions for one member
+return a nonzero exit code. Other verified updates can still be saved.
+
 [verification]: payment-verification.md#what-is-a-payment-id-and-where-can-i-find-it
 [recovery]: ../architecture/payment-workflow.md#recovering-subscription-creation
 [setup-errors]: ../logic/data-model/billing.md#subscription-error-history
+[1]: https://docs.mollie.com/reference/get-subscription
+[sync]: ../../app/Console/Commands/Billing/SyncSubscriptions.php

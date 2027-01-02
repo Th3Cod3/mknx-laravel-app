@@ -48,7 +48,14 @@ class BillingSubscription extends Model
 
     public function getActivitylogOptions(): LogOptions
     {
-        return LogOptions::defaults()->logOnly(['status', 'billing_owner'])->logOnlyDirty();
+        return LogOptions::defaults()->logOnly([
+            'status',
+            'billing_owner',
+            'provider_amount',
+            'provider_currency',
+            'provider_interval',
+            'provider_next_payment_date',
+        ])->logOnlyDirty()->dontLogEmptyChanges();
     }
 
     /** @return BelongsTo<BillingCustomer, $this> */
