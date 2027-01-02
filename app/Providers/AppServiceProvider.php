@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Passkeys\Passkeys;
+use LogicException;
+use Mollie\Api\Http\PendingRequest;
+use Mollie\Api\MollieApiClient;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -23,6 +26,15 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->app->afterResolving(MollieApiClient::class, static function (MollieApiClient $client): void {
+            $client->middleware()->onRequest(static function (PendingRequest $request): PendingRequest {
+                if (config('features.migration_mode') && $request->method() !== 'GET') {
+                    throw new LogicException('Migration mode only permits read-only Mollie requests.');
+                }
+
+                return $request;
+            });
+        });
     }
 
     /** Configure default behaviors for production-ready applications. */

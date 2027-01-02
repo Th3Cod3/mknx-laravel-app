@@ -45,6 +45,9 @@ class MollieSubscriptionService
      */
     public function ensureCreated(string $id, ?string $webhookUrl): bool
     {
+        if (config('features.migration_mode')) {
+            return false;
+        }
         $attempt = $this->claim($id);
         if ($attempt instanceof BillingSubscription) {
             return $this->process($attempt, $webhookUrl);

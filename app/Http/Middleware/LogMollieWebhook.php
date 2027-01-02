@@ -20,6 +20,8 @@ class LogMollieWebhook
     /** @param Closure(Request): (Response) $next */
     public function handle(Request $request, Closure $next): Response
     {
+        abort_if(config('features.migration_mode'), Response::HTTP_FORBIDDEN);
+
         $start = hrtime(true);
         $delivery = new WebhookRequest;
         $delivery->provider = 'mollie';
